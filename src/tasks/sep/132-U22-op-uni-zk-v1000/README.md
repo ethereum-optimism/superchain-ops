@@ -10,7 +10,7 @@ ZK is activated with a single OPCM re-run (ZK on, SUPER_CANNON_KONA off, respect
 |---|---|
 | Target date | Dec 11, 2026, after Lagoon activation on Sepolia (Dec 10) |
 | Depends on | [131-U22-op-uni-opcm-migrate-v1000](../131-U22-op-uni-opcm-migrate-v1000/README.md) and Lagoon activation on Sepolia (Dec 10). |
-| Sequencing | Sepolia 3/3. Nonces L1PAO 64, FUS 88, SC 78. |
+| Sequencing | Sepolia 3/3. Followed by [134-U22-ink-sepolia-zk-v1000](../134-U22-ink-sepolia-zk-v1000/README.md) (Ink Sepolia). Nonces L1PAO 64, FUS 88, SC 78. |
 
 | Chain | Chain ID | Change |
 |---|---|---|
@@ -26,7 +26,7 @@ Second `OPCMUpgradeV1000` run on the migrated OP Sepolia + Unichain Sepolia set:
 - [x] OPCM address: op-contracts/v10.0.0-rc.2 OPCM `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` (superchain-registry #1424, `standard-versions-sepolia.toml`).
 - [x] `expectedValidationErrors` from the v10 validator in simulation.
 - [x] Domain/message hashes in VALIDATION.md.
-- [ ] Calldata breakdown and state changes in VALIDATION.md.
+- [x] Calldata breakdown and state changes in VALIDATION.md.
 - [x] ZK config: vkey `0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562` (kona-sp1 v1.0.0-rc.1, superchain-registry #1426), 4 day max challenge duration, 3 day max prove duration, 0.1 ETH challenger bond, 0.2 ETH init bond.
 - [ ] ZK proposer and challenger config ready; stop proposer, execute, restart.
 - [ ] Old challenger keeps playing in-flight SUPER_CANNON_KONA games.

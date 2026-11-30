@@ -17,17 +17,17 @@ Status: [DRAFT, NOT READY TO SIGN]
 
 ## Objective
 
-`OPCMv2.migrate` (`OPCMMigrateV1000`) for OP Sepolia and Unichain Sepolia as one interop dependency set: deploys a shared ETHLockbox, DisputeGameFactory, AnchorStateRegistry and DelayedWETH, moves both chains' ETH into the shared lockbox, enables INTEROP and registers SUPER_PERMISSIONED (5) and SUPER_CANNON_KONA (9) on the shared factory, respecting 9. One-way, invalidates prior withdrawal proofs. Ink Sepolia and Minato do not migrate.
+`OPCMv2.migrate` (`OPCMMigrateV1000`) for OP Sepolia and Unichain Sepolia as one interop dependency set: deploys a shared ETHLockbox, DisputeGameFactory and AnchorStateRegistry, makes the first chain's DelayedWETH the shared one, moves both chains' ETH into the shared lockbox, enables INTEROP and registers SUPER_PERMISSIONED (5) and SUPER_CANNON_KONA (9) on the shared factory, respecting 9. One-way, invalidates prior withdrawal proofs. Ink Sepolia and Minato do not migrate.
 
 ## Open items
 
 - [x] OPCM address: op-contracts/v10.0.0-rc.2 OPCM `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` (superchain-registry #1424, `standard-versions-sepolia.toml`).
 - [x] `expectedValidationErrors` from the v10 validator in simulation.
 - [x] Domain/message hashes in VALIDATION.md.
-- [ ] Calldata breakdown and state changes in VALIDATION.md.
+- [x] Calldata breakdown and state changes in VALIDATION.md.
 - [x] Dependency-set kona interop prestate `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (kona-client v1.10.0-rc.1, superchain-registry #1425).
 - [x] Shared SUPER_PERMISSIONED proposer: the OP chain's current proposer (see config.toml).
-- [ ] Starting anchor: super root at 1795622400 (2026-11-25 16:00 UTC) in config.toml; refresh close to execution.
+- [x] Starting anchor: super root at 1796040000 (2026-11-30 12:00 UTC), recomputed from the L2 block headers (see VALIDATION.md); refresh again only if execution slips far enough that proof/blob history no longer covers it.
 - [ ] Gas of the single atomic `migrate()` call (open question on #1626).
 - [ ] Supernode with OP Sepolia + Unichain Sepolia, challenger/proposer/dispute-mon cut-over ready (infra, no ops task).
 

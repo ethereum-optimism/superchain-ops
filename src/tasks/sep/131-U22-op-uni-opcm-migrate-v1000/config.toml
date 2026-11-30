@@ -12,8 +12,8 @@ cannonKonaPrestate = "0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f
 expectedChainValidationErrors = ["", ""]
 expectedValidationErrors = ""
 proposer = "0x9884C33C65111DA7Bbed0e63cD2392F503b135F5" # OP Sepolia proposer, shared SUPER_PERMISSIONED proposer
-startingAnchorRootL2SequenceNumber = 1795622400 # 2026-11-25 16:00:00 UTC, finalized on both chains
-startingAnchorRootRoot = "0x9f9c5cc9e6285e341a9d174bc7f0e2dd1057c3dce213a4c0b2991546ec7636e1" # super root at 1795622400; refresh before signing
+startingAnchorRootL2SequenceNumber = 1796040000 # 2026-11-30 12:00:00 UTC, finalized on both chains
+startingAnchorRootRoot = "0x6dfce2179cfe8d2a583c70766e3c74f6c76670152860831b65c6105a2d9fd229" # super root at 1796040000
 startingRespectedGameType = 9 # SUPER_CANNON_KONA
 superCannonKonaInitBond = 80000000000000000 # 0.08 ETH
 

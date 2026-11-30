@@ -30,12 +30,12 @@ expectedValidationErrors = ""
 startingRespectedGameType = 9
 superCannonKonaEnabled = true
 superCannonKonaInitBond = 80000000000000000
-zkChallengerBond = 100000000000000000 # 0.1 ETH
-zkEnabled = true
-zkInitBond = 200000000000000000 # 0.2 ETH
-zkMaxChallengeDuration = 345600 # 4 days
-zkMaxProveDuration = 259200 # 3 days
-zkPrestate = "0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562" # kona-sp1 v1.0.0-rc.1 super-aggregation vkey
+zkChallengerBond = 0
+zkEnabled = false
+zkInitBond = 0
+zkMaxChallengeDuration = 0
+zkMaxProveDuration = 0
+zkPrestate = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
 [[opcmUpgrades]]
 cannonKonaPrestate = "0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d" # kona-client v1.10.0-rc.1
