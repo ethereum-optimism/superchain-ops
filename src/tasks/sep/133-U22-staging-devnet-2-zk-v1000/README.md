@@ -26,7 +26,7 @@ Second `OPCMUpgradeV1000` run on sepolia-devnet-2 from the staging ProxyAdminOwn
 - [x] `expectedValidationErrors`: OVERRIDES-L1PAOMULTISIG, SYSCON-130, as in sep/126.
 - [x] ZK config: vkey `0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562` (kona-sp1 v1.0.0-rc.1, superchain-registry #1426), 4 day max challenge duration, 3 day max prove duration, 0.1 ETH challenger bond, 0.2 ETH init bond.
 - [x] Domain/message hashes in VALIDATION.md.
-- [ ] Calldata breakdown and state changes in VALIDATION.md.
+- [x] Calldata breakdown and state changes in VALIDATION.md.
 - [ ] ZK proposer and challenger config ready for devnet-2; stop proposer, execute, restart.
 - [ ] Old challenger keeps playing in-flight SUPER_CANNON_KONA games.
 

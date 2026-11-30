@@ -9,7 +9,7 @@ ZK is activated on Ink Sepolia with a single OPCM re-run (ZK on, SUPER_CANNON_KO
 | | |
 |---|---|
 | Target date | TBD, after sep/132 |
-| Depends on | [132-U22-op-uni-zk-v1000](../132-U22-op-uni-zk-v1000/README.md) (Dec 11, 2026). |
+| Depends on | [132-U22-op-uni-zk-v1000](../132-U22-op-uni-zk-v1000/README.md) (Dec 11, 2026) and the staging rehearsal [133-U22-staging-devnet-2-zk-v1000](../133-U22-staging-devnet-2-zk-v1000/README.md). |
 | Sequencing | Runs after 132-U22-op-uni-zk-v1000. Nonces L1PAO 65, FUS 89, SC 79. Any L1PAO/FUS/SC task landing before it shifts these. |
 
 | Chain | Chain ID | Change |
@@ -25,7 +25,7 @@ Second `OPCMUpgradeV1000` run on Ink Sepolia (not part of the interop set): regi
 - [x] OPCM address: op-contracts/v10.0.0 OPCM `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` (`standard-versions-sepolia.toml`).
 - [x] ZK config: vkey `0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562` (kona-sp1 v1.0.0-rc.1, superchain-registry #1426), 4 day max challenge duration, 3 day max prove duration, 0.1 ETH challenger bond, 0.2 ETH init bond.
 - [x] Domain/message hashes in VALIDATION.md.
-- [ ] Calldata breakdown and state changes in VALIDATION.md.
+- [x] Calldata breakdown and state changes in VALIDATION.md.
 - [ ] Execution date (a few weeks after 132-U22-op-uni-zk-v1000).
 - [ ] Re-pin nonces against whatever lands in between.
 - [ ] ZK proposer and challenger config ready for Ink Sepolia; stop proposer, execute, restart.
