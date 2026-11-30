@@ -38,8 +38,8 @@ Child safe transaction hashes (the value each owner signs, `keccak256(0x1901 ‖
 Simulate the task and check the output against this file before signing.
 
 ```bash
-cd src/tasks/sep/126-U21-giwa-sepolia
-just simulate-stack sep 126-U21-giwa-sepolia DunamuUpgradeSafe   # or GIWASecurityCouncil
+cd src/tasks/sep/130-U21-giwa-sepolia
+just simulate-stack sep 130-U21-giwa-sepolia DunamuUpgradeSafe   # or GIWASecurityCouncil
 ```
 
 Check:
@@ -127,7 +127,7 @@ Then approve once per child safe with the collected signatures and execute. Pass
 `TENDERLY_GAS` explicitly (forge's own estimate leaves the inner Safe call short of gas):
 
 ```bash
-cd src/tasks/sep/126-U21-giwa-sepolia
+cd src/tasks/sep/130-U21-giwa-sepolia
 
 TENDERLY_GAS=10000000 SIGNATURES=0x... just approve DunamuUpgradeSafe
 TENDERLY_GAS=10000000 SIGNATURES=0x... just approve GIWASecurityCouncil
