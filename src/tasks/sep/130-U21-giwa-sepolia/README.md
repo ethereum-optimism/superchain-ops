@@ -1,6 +1,6 @@
 # 130-U21-giwa-sepolia
 
-Status: READY TO SIGN
+Status: [EXECUTED](https://sepolia.etherscan.io/tx/0xbfca185df67cf6177cad402779c16f8e662b88598432e6dc3788a64f99d9d5a0)
 
 ## Objective
 
