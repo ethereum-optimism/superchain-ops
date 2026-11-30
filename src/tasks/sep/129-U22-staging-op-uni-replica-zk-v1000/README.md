@@ -1,6 +1,6 @@
 # 129-U22-staging-op-uni-replica-zk-v1000
 
-Status: [DRAFT, NOT READY TO SIGN]
+Status: [EXECUTED](https://sepolia.etherscan.io/tx/0x7d743bb364f7816b75a1da9bdd2dce3216760476add7c5b3828d342be385cdd7)
 
 ZK is activated with a single OPCM re-run (ZK on, SUPER_CANNON_KONA off, respect 10), as agreed with the proofs team.
 
