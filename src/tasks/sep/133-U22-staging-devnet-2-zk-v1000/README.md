@@ -1,6 +1,6 @@
 # 133-U22-staging-devnet-2-zk-v1000
 
-Status: [DRAFT, NOT READY TO SIGN]
+Status: [READY TO SIGN]
 
 Staging run of the Ink ZK activation: sepolia-devnet-2 is the Ink-like staging chain (on v10, not in an interop set, SUPER_CANNON_KONA respected). Same single OPCM re-run as [134-U22-ink-sepolia-zk-v1000](../134-U22-ink-sepolia-zk-v1000/README.md) and eth/097 (ZK on, SCK off, respect 10).
 

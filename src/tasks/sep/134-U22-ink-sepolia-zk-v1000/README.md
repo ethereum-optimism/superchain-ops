@@ -1,6 +1,6 @@
 # 134-U22-ink-sepolia-zk-v1000
 
-Status: [DRAFT, NOT READY TO SIGN]
+Status: [READY TO SIGN]
 
 ZK is activated on Ink Sepolia with a single OPCM re-run (ZK on, SUPER_CANNON_KONA off, respect 10), the same operation as [132-U22-op-uni-zk-v1000](../132-U22-op-uni-zk-v1000/README.md) for OP and Unichain.
 

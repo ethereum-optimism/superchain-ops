@@ -1,6 +1,6 @@
 # 131-U22-op-uni-opcm-migrate-v1000
 
-Status: [DRAFT, NOT READY TO SIGN]
+Status: [READY TO SIGN]
 
 ## Summary
 
