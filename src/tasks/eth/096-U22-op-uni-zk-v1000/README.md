@@ -23,7 +23,7 @@ Second `OPCMUpgradeV1000` run on the migrated OP Mainnet + Unichain set: registe
 
 ## Open items
 
-- [x] OPCM address: op-contracts/v10.0.0-rc.2 OPCM `0x7d060B2f703c7A32Bb0D3775DA2E6c4Cc0cDdd56` (superchain-registry #1424, `standard-versions-mainnet.toml`).
+- [x] OPCM address: op-contracts/v10.0.0 OPCM `0x7d060B2f703c7A32Bb0D3775DA2E6c4Cc0cDdd56` (superchain-registry #1424, `standard-versions-mainnet.toml`).
 - [x] `expectedValidationErrors` from the v10 validator in simulation.
 - [x] Domain/message hashes in VALIDATION.md.
 - [x] Calldata breakdown and state changes in VALIDATION.md.
