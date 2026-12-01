@@ -9,6 +9,7 @@ l2chains = [
 [[opcmUpgrades]]
 cannonKonaPrestate = "0x0000000000000000000000000000000000000000000000000000000000000000"
 chainId = 420130015
+# Expected on staging: OVERRIDES-L1PAOMULTISIG because the PAO is the staging Safe, not the standard L1PAO; SYSCON-130 because devnet-2 uses its own SuperchainConfig, not the standard one. Same as sep/126.
 expectedValidationErrors = "OVERRIDES-L1PAOMULTISIG,SYSCON-130"
 startingRespectedGameType = 10
 superCannonKonaEnabled = false
