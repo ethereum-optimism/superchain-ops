@@ -71,7 +71,7 @@ The task is a single `Multicall3DelegateCall.aggregate3` from the L1PAO (selecto
 |---|---|
 | `chainSystemConfigs` | `0xaeE94b9aB7752D3F7704bDE212c0C6A0b701571D` (Unichain Sepolia, 1301), `0x034edD2A225f7f429A63E0f1D2084B9E0A93b538` (OP Sepolia, 11155420), ascending chain ID |
 | `disputeGameConfigs[0]` | SUPER_PERMISSIONED (5), enabled, bond 0, args = proposer `0x9884C33C65111DA7Bbed0e63cD2392F503b135F5` (OP Sepolia's registry `Proposer`) |
-| `disputeGameConfigs[1]` | SUPER_CANNON_KONA (9), enabled, bond 0.08 ETH, args = prestate `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (kona-client v1.10.0-rc.1 `cannon64-kona-interop`, superchain-registry #1425) |
+| `disputeGameConfigs[1]` | SUPER_CANNON_KONA (9), enabled, bond 0.08 ETH, args = prestate `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (kona-client v1.10.0-rc.1 `cannon64-kona-interop`, [superchain-registry #1425](https://github.com/ethereum-optimism/superchain-registry/pull/1425), [`standard-prestates.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-prestates.toml#L504-L506)) |
 | `startingAnchorRoot` | `0x6dfce2179cfe8d2a583c70766e3c74f6c76670152860831b65c6105a2d9fd229` @ `1796040000` (2026-11-30 12:00:00 UTC) |
 | `startingRespectedGameType` | 9 (SUPER_CANNON_KONA), unchanged from today on both chains |
 

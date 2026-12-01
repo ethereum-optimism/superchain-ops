@@ -23,11 +23,11 @@ Upgrade 22 (`op-contracts/v10.0.0`) on the four OP-governed Sepolia chains from 
 
 ## Open items
 
-- [x] OPCM address: op-contracts/v10.0.0 OPCM `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` (superchain-registry #1424, `standard-versions-sepolia.toml`).
+- [x] OPCM address: op-contracts/v10.0.0 OPCM `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` ([superchain-registry #1424](https://github.com/ethereum-optimism/superchain-registry/pull/1424), [`standard-versions-sepolia.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-versions-sepolia.toml#L23)).
 - [x] `expectedValidationErrors` from the v10 validator in simulation.
 - [x] Domain/message hashes in VALIDATION.md.
 - [x] Calldata breakdown and state changes in VALIDATION.md.
-- [x] SUPER_CANNON_KONA prestate `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (kona-client v1.10.0-rc.1, superchain-registry #1425).
+- [x] SUPER_CANNON_KONA prestate `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (kona-client v1.10.0-rc.1, [superchain-registry #1425](https://github.com/ethereum-optimism/superchain-registry/pull/1425), [`standard-prestates.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-prestates.toml#L504-L506)).
 - [x] `storageCodeExceptions` (slot 0x6c) checked against the v10 simulation.
 - [ ] Re-check Sepolia nonces (L1PAO 62, FUS 86, SC 76 on 2026-11-30) before signing.
 

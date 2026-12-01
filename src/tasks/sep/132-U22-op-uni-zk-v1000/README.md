@@ -23,11 +23,11 @@ Second `OPCMUpgradeV1000` run on the migrated OP Sepolia + Unichain Sepolia set:
 
 ## Open items
 
-- [x] OPCM address: op-contracts/v10.0.0 OPCM `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` (superchain-registry #1424, `standard-versions-sepolia.toml`).
+- [x] OPCM address: op-contracts/v10.0.0 OPCM `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` ([superchain-registry #1424](https://github.com/ethereum-optimism/superchain-registry/pull/1424), [`standard-versions-sepolia.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-versions-sepolia.toml#L23)).
 - [x] `expectedValidationErrors` from the v10 validator in simulation.
 - [x] Domain/message hashes in VALIDATION.md.
 - [x] Calldata breakdown and state changes in VALIDATION.md.
-- [x] ZK config: vkey `0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562` (kona-sp1 v1.0.0-rc.1, superchain-registry #1426), 4 day max challenge duration, 3 day max prove duration, 0.1 ETH challenger bond, 0.2 ETH init bond.
+- [x] ZK config: vkey `0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562` (kona-sp1 v1.0.0-rc.1, [superchain-registry #1426](https://github.com/ethereum-optimism/superchain-registry/pull/1426), [`standard-prestates.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-prestates.toml#L512-L514)), 4 day max challenge duration, 3 day max prove duration, 0.1 ETH challenger bond, 0.2 ETH init bond.
 - [ ] ZK proposer and challenger config ready; stop proposer, execute, restart.
 - [ ] Old challenger keeps playing in-flight SUPER_CANNON_KONA games.
 

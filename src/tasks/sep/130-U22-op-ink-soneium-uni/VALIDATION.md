@@ -65,7 +65,7 @@ state changes and the post-execution checks. Signers only need the two sections 
 The task is a single `Multicall3DelegateCall.aggregate3` from the L1PAO (selector
 `0x82ad56cb`) containing **5** delegatecalls, all to the v10 OPCM
 `0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7` (`op-contracts/v10.0.0`,
-`standard-versions-sepolia.toml`) with `allowFailure = false`:
+[`standard-versions-sepolia.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-versions-sepolia.toml#L23)) with `allowFailure = false`:
 
 | # | Function | Selector | Payload |
 |---|---|---|---|

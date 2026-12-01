@@ -81,7 +81,7 @@ the extra instruction `overrides.cfg.startingRespectedGameType = 10`:
 | 9 (SUPER_CANNON_KONA) | no | 0 | empty |
 | 10 (ZK_DISPUTE_GAME) | yes | 0.2 ETH | `abi.encode(vkey, maxChallengeDuration, maxProveDuration, challengerBond)` = `0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562`, 345600 (4 days), 259200 (3 days), 0.1 ETH |
 
-The vkey is the kona-sp1 v1.0.0-rc.1 super-aggregation vkey (superchain-registry #1426).
+The vkey is the kona-sp1 v1.0.0-rc.1 super-aggregation vkey ([superchain-registry #1426](https://github.com/ethereum-optimism/superchain-registry/pull/1426), [`standard-prestates.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-prestates.toml#L512-L514)).
 
 ```bash
 cast calldata-decode "aggregate3((address,bool,bytes)[])" <task calldata>

@@ -21,11 +21,11 @@ Status: [DRAFT, NOT READY TO SIGN]
 
 ## Open items
 
-- [x] OPCM address: op-contracts/v10.0.0 OPCM `0x7d060B2f703c7A32Bb0D3775DA2E6c4Cc0cDdd56` (superchain-registry #1424, `standard-versions-mainnet.toml`).
+- [x] OPCM address: op-contracts/v10.0.0 OPCM `0x7d060B2f703c7A32Bb0D3775DA2E6c4Cc0cDdd56` ([superchain-registry #1424](https://github.com/ethereum-optimism/superchain-registry/pull/1424), [`standard-versions-mainnet.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-versions-mainnet.toml#L23)).
 - [x] `expectedValidationErrors` from the v10 validator in simulation.
 - [x] Domain/message hashes in VALIDATION.md.
 - [x] Calldata breakdown and state changes in VALIDATION.md.
-- [x] Dependency-set kona interop prestate `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (kona-client v1.10.0-rc.1, superchain-registry #1425).
+- [x] Dependency-set kona interop prestate `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (kona-client v1.10.0-rc.1, [superchain-registry #1425](https://github.com/ethereum-optimism/superchain-registry/pull/1425), [`standard-prestates.toml`](https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/validation/standard/standard-prestates.toml#L504-L506)).
 - [x] Shared SUPER_PERMISSIONED proposer: the OP chain's current proposer (see config.toml).
 - [x] Starting anchor: super root at 1796040000 (2026-11-30 12:00 UTC), recomputed from the L2 block headers (see VALIDATION.md); refresh again only if execution slips far enough that proof/blob history no longer covers it.
 - [ ] Gas of the single atomic `migrate()` call (open question on #1626).
