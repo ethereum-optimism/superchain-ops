@@ -70,6 +70,7 @@ OPCM = "0x7d060B2f703c7A32Bb0D3775DA2E6c4Cc0cDdd56" # op-contracts/v10.0.0, stan
 ProxyAdminOwner = "0x5a0Aae59D09fccBdDb6C6CcEB07B7279367C3d2A" # https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/superchain/configs/mainnet/op.toml#L52
 
 [storageCodeExceptions]
+# SystemConfig slot 0x6c packs the SuperchainConfig address with a non-zero neighbouring field, so it fails the address-has-code check; the upgrade re-stores it unchanged.
 "0xc407398d063f942feBbcC6F80a156b47F3f1BDA6" = ["0x000000000000000000000000000000000000000000000000000000000000006c"] # https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/superchain/configs/mainnet/unichain.toml#L57
 "0x7A8Ed66B319911A0F3E7288BDdAB30d9c0C875c3" = ["0x000000000000000000000000000000000000000000000000000000000000006c"] # https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/superchain/configs/mainnet/soneium.toml#L52
 

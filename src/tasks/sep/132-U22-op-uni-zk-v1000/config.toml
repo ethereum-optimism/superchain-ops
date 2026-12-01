@@ -40,6 +40,7 @@ OPCM = "0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7" # op-contracts/v10.0.0, stan
 ProxyAdminOwner = "0x1Eb2fFc903729a0F03966B917003800b145F56E2" # https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/superchain/configs/sepolia/op.toml#L53
 
 [storageCodeExceptions]
+# SystemConfig slot 0x6c packs the SuperchainConfig address with a non-zero neighbouring field, so it fails the address-has-code check; the upgrade re-stores it unchanged.
 "0xaeE94b9aB7752D3F7704bDE212c0C6A0b701571D" = ["0x000000000000000000000000000000000000000000000000000000000000006c"] # https://github.com/ethereum-optimism/superchain-registry/blob/7b9bf4b634e75224a494abbd30170bc72fed743a/superchain/configs/sepolia/unichain.toml#L58
 
 [stateOverrides]
