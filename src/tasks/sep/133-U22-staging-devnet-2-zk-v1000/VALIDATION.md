@@ -7,7 +7,7 @@ transaction which you are signing.
 
 Validate the domain and message hashes. These values should match both the values on your
 ledger and the values printed to the terminal when you run the task. The hashes assume the
-pinned nonce in [config.toml](./config.toml) (staging ProxyAdminOwner 162) and move if that
+pinned nonce in [config.toml](./config.toml) (staging ProxyAdminOwner 165) and move if that
 nonce or the calldata changes.
 
 > [!CAUTION]
@@ -94,7 +94,7 @@ restart it on the ZK game afterwards. Confirm the live nonce matches the pin in
 
 ```bash
 RPC=https://ethereum-sepolia-rpc.publicnode.com
-cast call 0xe934Dc97E347C6aCef74364B50125bb8689c40ff "nonce()(uint256)" -r $RPC   # 162
+cast call 0xe934Dc97E347C6aCef74364B50125bb8689c40ff "nonce()(uint256)" -r $RPC   # 165
 ```
 
 Then execute with the collected signature (the safe is 1-of-1; `just execute` refuses to run
@@ -114,7 +114,7 @@ sepolia-devnet-2 column of sep/126's VALIDATION.md.
 
 | Contract | Change |
 |---|---|
-| Staging ProxyAdminOwner `0xe934Dc97E347C6aCef74364B50125bb8689c40ff` | nonce 162 → 163 (labelled "Guardian (GnosisSafe)" in the simulation output) |
+| Staging ProxyAdminOwner `0xe934Dc97E347C6aCef74364B50125bb8689c40ff` | nonce 165 → 166 (labelled "Guardian (GnosisSafe)" in the simulation output) |
 | DisputeGameFactoryProxy `0x900bcac02aBeA47CF0A5D6c5d2cdaCF2E831318d` | game 9 cleared: `gameImpls[9]` `0x4deb67df…b7e8` → 0, `gameArgs[9]` (length `0xf9` + 3 data words: prestate `0x034589…d93d`, MIPS `0xacc005dc…5cfa`, devnet-2 ASR, devnet-2 DelayedWETH) → 0, `initBonds[9]` 0.08 ETH → 0. Game 10: `gameImpls[10]` → `0x6ec6179dfeb3f2a30c24c8c0a336f3e44cbbf310` (ZKDisputeGame 2.1.0, the OPCM's `zkDisputeGameImpl`); `gameArgs[10]` → 140 bytes (length `0x119`) packed: vkey, SP1 verifier `0x27af7710890fea51698ab6d52ca534aa5753674a` (the OPCM's `sp1PlonkAdapterImpl`), 345600, 259200, 0.1 ETH challenger bond, devnet-2 ASR `0xfCf4eBC603707F67EA56E5328e998A0F810e241D`, devnet-2 DelayedWETH `0x852e593a27acb8edeb3c3ac317ab1b71d9b349cb`; `initBonds[10]` → 0.2 ETH |
 | AnchorStateRegistryProxy `0xfCf4eBC603707F67EA56E5328e998A0F810e241D` | slot 6: respected game type 9 → 10 (retirement timestamp and ETHLockbox `0x171624a6…D9f6` in the same slot unchanged) |
 
