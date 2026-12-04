@@ -17,9 +17,9 @@ nonce or the calldata changes.
 > ### Staging ProxyAdminOwner (`0xe934Dc97E347C6aCef74364B50125bb8689c40ff`)
 >
 > - Domain Hash:  `0x07e03428d7125835eca12b6dd1a02903029b456da3a091ecd66fda859fbce61e`
-> - Message Hash: `0xa8662cb5fd855eed10cf1b6b280af0e652819abc13cbf0638336f1ee38279354`
+> - Message Hash: `0x88c1ae99496b553b2563d904d2c0ff6790afa36db19ece523ea0bebe96fc8f2d`
 
-Safe transaction hash: `0x3041b9c369adeaa09e19d3ffee9a6366c08734a9d6198e30a58007ef55070b98`
+Safe transaction hash: `0x938d7a3294d2a35de102029b2b6e3a1948c24248b436badd7bcdcad0df381819`
 
 ## For Signers
 
