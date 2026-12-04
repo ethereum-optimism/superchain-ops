@@ -532,7 +532,7 @@ _get-fork-block-args:
 _pin-sim-fork-block ETH_RPC_URL:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ -n "${FORK_BLOCK_NUMBER+x}" ] && [ -n "${FORK_BLOCK_NUMBER}" ]; then
+    if [ -n "${FORK_BLOCK_NUMBER:-}" ]; then
         echo "${FORK_BLOCK_NUMBER}"
         exit 0
     fi

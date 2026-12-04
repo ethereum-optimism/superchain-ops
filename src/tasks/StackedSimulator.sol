@@ -88,9 +88,12 @@ contract StackedSimulator is Script {
         _simulateStackImpl(_network, _task, _targetTaskChildSafes, false);
     }
 
-    /// @notice Shared implementation. When `_allChildSafes` is true, every nested task is additionally simulated on
-    /// each of its child safes (state is snapshotted before and reverted after each child-safe run), and the stack is
-    /// then advanced exactly as a normal stacked simulation would (default child safe).
+    /// @notice Shared implementation.
+    /// Normal mode: executes each task once, on `_targetTaskChildSafes` for the last task and on the default child
+    /// safe for earlier tasks.
+    /// All-child-safes mode (`_allChildSafes`): simulates each task once per child-safe path, reverting the fork after
+    /// every run, then replays each task except the last on the default child safe, so later tasks see the same state
+    /// as in normal mode. The fork therefore ends in the state before the last task.
     function _simulateStackImpl(
         string memory _network,
         string memory _task,
@@ -128,11 +131,9 @@ contract StackedSimulator is Script {
                     _simulateOnAllChildSafes(taskManager, taskConfigs[i], tasks[i].name);
                 summary = string.concat(summary, taskSummary);
                 failures += taskFailures;
-                // The last task has nothing stacked on top of it, so there is no need to advance the state.
-                if (isLastTask) break;
-            }
-
-            if (isLastTask) {
+                // The per-child-safe runs above were reverted. Replay the task once only if later tasks build on it.
+                if (!isLastTask) taskManager.executeTask(taskConfigs[i], new address[](0));
+            } else if (isLastTask) {
                 taskManager.executeTask(taskConfigs[i], _targetTaskChildSafes);
             } else {
                 taskManager.executeTask(taskConfigs[i], new address[](0)); // Empty array because child safes are only used for the last task.
@@ -153,8 +154,8 @@ contract StackedSimulator is Script {
         private
         returns (string memory summary_, uint256 failures_)
     {
+        // A non-nested task has a single run on the root safe: one empty child-safe path.
         address[][] memory paths = _config.isNested ? getChildSafePaths(_config.rootSafe) : new address[][](1);
-        if (!_config.isNested) paths[0] = new address[](0);
 
         // A nested task must have at least one child-safe path; never report success without simulating anything.
         if (paths.length == 0) {
@@ -201,54 +202,59 @@ contract StackedSimulator is Script {
         }
     }
 
-    /// @notice Returns every child-safe path that can approve a transaction on `_rootSafe`, in the ordering expected
-    /// by `TaskManager.executeTask` (leaf first). A depth-1 owner whose owners are all Safes is treated as nested and
-    /// expanded into one path per depth-2 Safe owner; otherwise it is a leaf. EOA (and EIP-7702-delegated EOA) owners
-    /// are skipped because they sign the root safe directly.
+    /// @notice Returns every child-safe path that can approve a transaction on `_rootSafe`, leaf first (the ordering
+    /// `TaskManager.executeTask` expects). See `_childSafePathsThrough` for how each owner of the root safe is handled.
     function getChildSafePaths(address _rootSafe) public view returns (address[][] memory paths_) {
         address[] memory owners = IGnosisSafe(_rootSafe).getOwners();
-        uint256 count;
+        address[][][] memory pathsPerOwner = new address[][][](owners.length);
+        uint256 total;
         for (uint256 i = 0; i < owners.length; i++) {
-            if (!_isSafe(owners[i])) continue;
-            count += _hasOnlySafeOwners(owners[i]) ? _countSafes(IGnosisSafe(owners[i]).getOwners()) : 1;
+            pathsPerOwner[i] = _childSafePathsThrough(owners[i]);
+            total += pathsPerOwner[i].length;
         }
-        paths_ = new address[][](count);
+        paths_ = new address[][](total);
         uint256 idx;
         for (uint256 i = 0; i < owners.length; i++) {
-            if (!_isSafe(owners[i])) continue;
-            if (_hasOnlySafeOwners(owners[i])) {
-                address[] memory depth2Owners = IGnosisSafe(owners[i]).getOwners();
-                for (uint256 k = 0; k < depth2Owners.length; k++) {
-                    if (!_isSafe(depth2Owners[k])) continue;
-                    paths_[idx++] = Solarray.addresses(depth2Owners[k], owners[i]);
-                }
-            } else {
-                paths_[idx++] = Solarray.addresses(owners[i]);
+            for (uint256 k = 0; k < pathsPerOwner[i].length; k++) {
+                paths_[idx++] = pathsPerOwner[i][k];
             }
         }
     }
 
-    /// @notice True if `_account` looks like a Safe: it has contract code that is not an EIP-7702 delegation
-    /// designator (`0xef0100 ++ address`, which belongs to an EOA signer) and it answers `getOwners()`.
+    /// @notice Child-safe paths that reach the root safe through `_owner`, one of its owners:
+    /// - not a Safe (an EOA or an EIP-7702-delegated EOA): no path, because it signs the root safe directly;
+    /// - a Safe whose owners are all Safes (nested): one path `[depth-2 owner, _owner]` per owner;
+    /// - any other Safe (it has at least one EOA signer): the single path `[_owner]`.
+    /// Same rule as `TaskManager.isNestedSafe` (a Safe is nested when it has no EOA owner), except that only Safes count
+    /// as nested signers here: EIP-7702-delegated EOAs and non-Safe contracts are treated as EOAs.
+    function _childSafePathsThrough(address _owner) internal view returns (address[][] memory paths_) {
+        if (!_isSafe(_owner)) return new address[][](0);
+        address[] memory depth2Owners = IGnosisSafe(_owner).getOwners();
+        for (uint256 k = 0; k < depth2Owners.length; k++) {
+            if (!_isSafe(depth2Owners[k])) {
+                paths_ = new address[][](1);
+                paths_[0] = Solarray.addresses(_owner);
+                return paths_;
+            }
+        }
+        paths_ = new address[][](depth2Owners.length);
+        for (uint256 k = 0; k < depth2Owners.length; k++) {
+            paths_[k] = Solarray.addresses(depth2Owners[k], _owner);
+        }
+    }
+
+    /// @notice True if `_account` is a Safe: it has contract code that is not an EIP-7702 delegation designator
+    /// (`0xef0100 ++ address`, which belongs to an EOA signer), and `getOwners()` returns a non-empty owner list.
+    /// A contract that reverts on `getOwners()` is not a Safe. One that returns malformed data reverts the whole
+    /// simulation (a loud failure) instead of being skipped silently.
     function _isSafe(address _account) internal view returns (bool) {
         bytes memory code = _account.code;
         if (code.length == 0) return false;
         if (code.length == 23 && code[0] == 0xef && code[1] == 0x01 && code[2] == 0x00) return false;
-        (bool ok, bytes memory ret) = _account.staticcall(abi.encodeCall(IGnosisSafe.getOwners, ()));
-        return ok && ret.length >= 64;
-    }
-
-    function _hasOnlySafeOwners(address _safe) internal view returns (bool) {
-        address[] memory owners = IGnosisSafe(_safe).getOwners();
-        for (uint256 i = 0; i < owners.length; i++) {
-            if (!_isSafe(owners[i])) return false;
-        }
-        return owners.length > 0;
-    }
-
-    function _countSafes(address[] memory _accounts) internal view returns (uint256 count_) {
-        for (uint256 i = 0; i < _accounts.length; i++) {
-            if (_isSafe(_accounts[i])) count_++;
+        try IGnosisSafe(_account).getOwners() returns (address[] memory owners) {
+            return owners.length > 0;
+        } catch {
+            return false;
         }
     }
 

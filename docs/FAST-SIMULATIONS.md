@@ -65,10 +65,14 @@ just simulate-stack-all-safes eth 087-my-task     # the stack up to and includin
 For every task in the stack, this:
 
 - snapshots the fork;
-- simulates the task once per child-safe path of its root safe (depth-2 paths are expanded when a depth-1 owner is
-  itself a nested Safe; EOA and EIP-7702-delegated owners are skipped because they sign the root safe directly);
+- simulates the task once per child-safe path of its root safe. A depth-1 owner whose owners are all Safes is nested,
+  so it is expanded into one depth-2 path per owner. EOA and EIP-7702-delegated owners are skipped, because they sign
+  the root safe directly;
 - reverts to the snapshot after each run, so the runs are independent;
-- then advances the stack exactly like `simulate-stack` does, so later tasks see the same state.
+- unless it is the last task, executes it once more on the default child safe, exactly like `simulate-stack`, so later
+  tasks see the same state.
+- fails the task if a nested root safe has no child safes, so a task is never reported as passing without being
+  simulated.
 
 Each run goes through the same `TaskManager.executeTask` path as a normal stacked simulation, so state-diff checks and
 the `VALIDATION.md` domain/message hash checks run for every child safe. The output ends with a summary:

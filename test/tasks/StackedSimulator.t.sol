@@ -7,6 +7,7 @@ import {LibString} from "@solady/utils/LibString.sol";
 import {SimpleStorage} from "test/tasks/mock/template/StackSimulationTestTemplate.sol";
 import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
 import {Proxy} from "@eth-optimism-bedrock/src/universal/Proxy.sol";
+import {Solarray} from "lib/optimism/packages/contracts-bedrock/scripts/libraries/Solarray.sol";
 
 contract StackedSimulatorUnitTest is Test {
     using LibString for string;
@@ -424,6 +425,33 @@ contract StackedSimulatorUnitTest is Test {
                 || (paths[0][0] == childMultisig2 && paths[1][0] == childMultisig),
             "expected the foundation and security council safes"
         );
+    }
+
+    function testGetChildSafePaths_ExpandsNestedChildSafeIntoDepth2Paths() public {
+        vm.createSelectFork("mainnet", 22306611);
+        StackedSimulator ss = new StackedSimulator();
+        // Make the foundation safe nested: its only owners are the security council safe and a third Safe.
+        address otherSafe = 0x42d27eEA1AD6e22Af6284F609847CB3Cd56B9c64; // A Safe at this block.
+        vm.mockCall(
+            childMultisig,
+            abi.encodeCall(IGnosisSafe.getOwners, ()),
+            abi.encode(Solarray.addresses(childMultisig2, otherSafe))
+        );
+        address[][] memory paths = ss.getChildSafePaths(rootSafe);
+        // Expect [council, foundation], [otherSafe, foundation] (depth-2, leaf first) and [council] (depth-1 leaf).
+        assertEq(paths.length, 3);
+        uint256 depth2Paths;
+        for (uint256 i = 0; i < paths.length; i++) {
+            if (paths[i].length == 2) {
+                depth2Paths++;
+                assertEq(paths[i][1], childMultisig, "depth-2 paths go through the nested foundation safe");
+                assertTrue(paths[i][0] == childMultisig2 || paths[i][0] == otherSafe);
+            } else {
+                assertEq(paths[i].length, 1);
+                assertEq(paths[i][0], childMultisig2);
+            }
+        }
+        assertEq(depth2Paths, 2);
     }
 
     function testGetChildSafePaths_NoSafeOwnersMeansNoPaths() public {
