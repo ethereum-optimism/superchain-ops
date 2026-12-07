@@ -82,8 +82,8 @@ args). Game 5 (SUPER_PERMISSIONED) is enabled with the chain's registry `Propose
 argument and no bond. Game 9 (SUPER_CANNON_KONA) is enabled with the kona-client v1.10.0-rc.1
 `cannon64-kona-interop` prestate
 `0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d` (superchain-registry
-#1425) and the live 0.08 ETH bond. Game 10 (ZK_DISPUTE_GAME) is disabled on every chain; Ink
-Sepolia moves to ZK separately in sep/134.
+#1425) and the live 0.08 ETH bond. Game 10 (ZK_DISPUTE_GAME) is disabled on every chain and
+stays disabled: U22 does not enable ZK, and sep/132 and sep/134 are cancelled.
 
 | Chain | SystemConfigProxy | Game 5 args (proposer) |
 |---|---|---|

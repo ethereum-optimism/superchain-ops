@@ -1,6 +1,14 @@
 # 133-U22-staging-devnet-2-zk-v1000
 
-Status: [READY TO SIGN]
+Status: [CANCELLED]
+
+> [!WARNING]
+> Cancelled: U22 does not enable ZK_DISPUTE_GAME. The v10 OPCM wires the ZK game to its bundled
+> SP1 PLONK verifier, which relies on the BN254 curve
+> ([BN254 security warning](https://blog.ethereum.org/2026/12/06/bn254-security-warning)), and
+> `OPCMUpgradeV1000` now refuses `zkEnabled = true`, so this task no longer simulates. Do not sign
+> or execute it. Discard any signature already collected: it stays executable until staging PAO
+> nonce 165 is used by another transaction.
 
 ## Objective
 

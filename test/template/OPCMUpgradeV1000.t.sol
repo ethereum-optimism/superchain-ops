@@ -40,8 +40,8 @@ contract OPCMUpgradeV1000Test is Test {
     string constant SCK_DISABLED_ERR =
         "OPCMUpgradeV1000: disabled SUPER_CANNON_KONA must have zero cannonKonaPrestate and superCannonKonaInitBond";
     string constant ZK_DISABLED_ERR = "OPCMUpgradeV1000: disabled ZK_DISPUTE_GAME must have zero zk fields";
-    string constant CHALLENGE_ERR = "OPCMUpgradeV1000: zkMaxChallengeDuration out of range";
-    string constant PROVE_ERR = "OPCMUpgradeV1000: zkMaxProveDuration out of range";
+    string constant ZK_REFUSED_ERR =
+        "OPCMUpgradeV1000: ZK_DISPUTE_GAME cannot be enabled: the OPCM's SP1 verifier uses BN254";
 
     OPCMUpgradeV1000PureHarness internal harness;
 
@@ -49,7 +49,7 @@ contract OPCMUpgradeV1000Test is Test {
         harness = new OPCMUpgradeV1000PureHarness();
     }
 
-    /// @dev Both games enabled, respecting ZK_DISPUTE_GAME.
+    /// @dev Both games enabled, respecting ZK_DISPUTE_GAME: well-formed for the OPCM, but the template refuses ZK.
     function _valid() internal pure returns (OPCMUpgradeV1000.OPCMUpgrade memory u) {
         u.cannonKonaPrestate = Claim.wrap(bytes32(uint256(0x03)));
         u.chainId = 10;
@@ -94,9 +94,9 @@ contract OPCMUpgradeV1000Test is Test {
         harness.checkConfigFields(u);
     }
 
-    /// @notice The respected game type must be SUPER_PERMISSIONED or an enabled SUPER_CANNON_KONA/ZK_DISPUTE_GAME.
+    /// @notice The respected game type must be SUPER_PERMISSIONED or an enabled SUPER_CANNON_KONA.
     function test_checkConfigFields_respectedGameTypeMustBeEnabled() public {
-        OPCMUpgradeV1000.OPCMUpgrade memory u = _valid();
+        OPCMUpgradeV1000.OPCMUpgrade memory u = _zkOff(_valid());
         u.startingRespectedGameType = 9;
         harness.checkConfigFields(u);
         u.startingRespectedGameType = 5;
@@ -133,37 +133,13 @@ contract OPCMUpgradeV1000Test is Test {
         _expectConfigRevert(u, SCK_DISABLED_ERR);
     }
 
-    /// @notice An enabled ZK_DISPUTE_GAME mirrors the OPCM's `_isValidZKDisputeGameConfig`: non-zero prestate,
-    /// durations in (0, uint32 max], non-zero challenger bond, plus a non-zero init bond.
-    function test_checkConfigFields_zkBounds() public {
+    /// @notice ZK_DISPUTE_GAME is refused whether or not it would be respected: the OPCM would wire it to its bundled
+    /// SP1 PLONK verifier, which relies on BN254.
+    function test_checkConfigFields_rejectsZKDisputeGame() public {
         OPCMUpgradeV1000.OPCMUpgrade memory u = _valid();
-        u.zkMaxChallengeDuration = type(uint32).max;
-        u.zkMaxProveDuration = type(uint32).max;
-        harness.checkConfigFields(u);
-
-        u = _valid();
-        u.zkMaxChallengeDuration = 0;
-        _expectConfigRevert(u, CHALLENGE_ERR);
-        u.zkMaxChallengeDuration = uint64(type(uint32).max) + 1;
-        _expectConfigRevert(u, CHALLENGE_ERR);
-
-        u = _valid();
-        u.zkMaxProveDuration = 0;
-        _expectConfigRevert(u, PROVE_ERR);
-        u.zkMaxProveDuration = uint64(type(uint32).max) + 1;
-        _expectConfigRevert(u, PROVE_ERR);
-
-        u = _valid();
-        u.zkPrestate = Claim.wrap(bytes32(0));
-        _expectConfigRevert(u, "OPCMUpgradeV1000: zkPrestate is zero");
-
-        u = _valid();
-        u.zkChallengerBond = 0;
-        _expectConfigRevert(u, "OPCMUpgradeV1000: zkChallengerBond is zero");
-
-        u = _valid();
-        u.zkInitBond = 0;
-        _expectConfigRevert(u, "OPCMUpgradeV1000: zkInitBond is zero");
+        _expectConfigRevert(u, ZK_REFUSED_ERR);
+        u.startingRespectedGameType = 9;
+        _expectConfigRevert(u, ZK_REFUSED_ERR);
     }
 
     /// @notice A disabled ZK_DISPUTE_GAME must leave every ZK field at zero.

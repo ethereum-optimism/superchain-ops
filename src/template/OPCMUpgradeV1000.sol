@@ -16,9 +16,13 @@ import {Action} from "src/libraries/MultisigTypes.sol";
 /// Supports: op-contracts/v10.0.0-rc.1 (OPContractsManagerV2 10.0.0)
 /// @dev Upgrades v9 chains to v10 and re-runs on v10 chains, whether or not they are migrated
 /// (INTEROP). Every run sets the chain's dispute games and respected game type from the config:
-/// it can enable ZK_DISPUTE_GAME, disable SUPER_CANNON_KONA and rotate the respected game type,
-/// including a SUPER_PERMISSIONED fallback. On a migrated chain it re-initializes the interop set's
+/// it can disable SUPER_CANNON_KONA and rotate the respected game type, including a
+/// SUPER_PERMISSIONED fallback. On a migrated chain it re-initializes the interop set's
 /// shared DisputeGameFactory, AnchorStateRegistry, ETHLockbox and DelayedWETH.
+/// @dev ZK_DISPUTE_GAME is never enabled: the OPCM wires it to its bundled SP1 PLONK verifier, which
+/// relies on the BN254 curve (https://blog.ethereum.org/2026/12/06/bn254-security-warning).
+/// `_checkConfigFields` refuses `zkEnabled = true`, so every run leaves game 10 unregistered and
+/// unregisters it on a chain that has it.
 contract OPCMUpgradeV1000 is OPCMTaskBase {
     using stdToml for string;
     using LibString for string;
@@ -38,12 +42,12 @@ contract OPCMUpgradeV1000 is OPCMTaskBase {
         Claim cannonKonaPrestate;
         uint256 chainId;
         string expectedValidationErrors;
-        // 5, 9 or 10; must be an enabled game. May differ from the live respected game type.
+        // 5 or 9; must be an enabled game. May differ from the live respected game type.
         uint32 startingRespectedGameType;
         bool superCannonKonaEnabled;
         // Zero iff SUPER_CANNON_KONA is disabled.
         uint256 superCannonKonaInitBond;
-        // ZK_DISPUTE_GAME fields: all zero iff ZK_DISPUTE_GAME is disabled.
+        // ZK_DISPUTE_GAME fields: ZK_DISPUTE_GAME is always disabled, so all zero.
         uint256 zkChallengerBond;
         bool zkEnabled;
         uint256 zkInitBond;
@@ -256,9 +260,9 @@ contract OPCMUpgradeV1000 is OPCMTaskBase {
         return false;
     }
 
-    /// @notice Static checks on one `[[opcmUpgrades]]` entry. The ZK bounds mirror the OPCM's
-    /// `_isValidZKDisputeGameConfig`; the non-zero bonds mirror its rule that every enabled game
-    /// other than SUPER_PERMISSIONED carries a bond.
+    /// @notice Static checks on one `[[opcmUpgrades]]` entry. The non-zero bonds mirror the OPCM's
+    /// rule that every enabled game other than SUPER_PERMISSIONED carries a bond. ZK_DISPUTE_GAME
+    /// must be disabled (see the contract notes).
     function _checkConfigFields(OPCMUpgrade memory u) internal pure {
         uint32 rgt = u.startingRespectedGameType;
         require(
@@ -277,25 +281,12 @@ contract OPCMUpgradeV1000 is OPCMTaskBase {
             );
         }
 
-        if (u.zkEnabled) {
-            require(Claim.unwrap(u.zkPrestate) != bytes32(0), "OPCMUpgradeV1000: zkPrestate is zero");
-            require(
-                u.zkMaxChallengeDuration > 0 && u.zkMaxChallengeDuration <= type(uint32).max,
-                "OPCMUpgradeV1000: zkMaxChallengeDuration out of range"
-            );
-            require(
-                u.zkMaxProveDuration > 0 && u.zkMaxProveDuration <= type(uint32).max,
-                "OPCMUpgradeV1000: zkMaxProveDuration out of range"
-            );
-            require(u.zkChallengerBond != 0, "OPCMUpgradeV1000: zkChallengerBond is zero");
-            require(u.zkInitBond != 0, "OPCMUpgradeV1000: zkInitBond is zero");
-        } else {
-            require(
-                Claim.unwrap(u.zkPrestate) == bytes32(0) && u.zkMaxChallengeDuration == 0 && u.zkMaxProveDuration == 0
-                    && u.zkChallengerBond == 0 && u.zkInitBond == 0,
-                "OPCMUpgradeV1000: disabled ZK_DISPUTE_GAME must have zero zk fields"
-            );
-        }
+        require(!u.zkEnabled, "OPCMUpgradeV1000: ZK_DISPUTE_GAME cannot be enabled: the OPCM's SP1 verifier uses BN254");
+        require(
+            Claim.unwrap(u.zkPrestate) == bytes32(0) && u.zkMaxChallengeDuration == 0 && u.zkMaxProveDuration == 0
+                && u.zkChallengerBond == 0 && u.zkInitBond == 0,
+            "OPCMUpgradeV1000: disabled ZK_DISPUTE_GAME must have zero zk fields"
+        );
     }
 
     /// @notice Records the state the upgrade must carry forward. On migrated chains these reads
