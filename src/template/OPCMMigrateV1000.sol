@@ -18,8 +18,8 @@ import {Action} from "src/libraries/MultisigTypes.sol";
 /// dispute contracts and enables INTEROP on every chain. It invalidates all prior withdrawal proofs.
 /// @dev Runs after every chain is upgraded with `OPCMUpgradeV1000`, with the same OPCM. This template's migrate() input
 /// registers SUPER_PERMISSIONED and SUPER_CANNON_KONA on the shared DisputeGameFactory, and the OPCM limits the
-/// respected game type to one of them. migrate() could also register ZK_DISPUTE_GAME, but by template policy the set
-/// migrates without it: enable it on the migrated set with an `OPCMUpgradeV1000` re-run.
+/// respected game type to one of them. migrate() could also register ZK_DISPUTE_GAME, but the template never passes
+/// it: ZK_DISPUTE_GAME stays disabled (see OPCMUpgradeV1000).
 contract OPCMMigrateV1000 is OPCMTaskBase {
     using stdToml for string;
     using LibString for string;
@@ -234,7 +234,7 @@ contract OPCMMigrateV1000 is OPCMTaskBase {
     /// @dev migrate() applies the configured SUPER_CANNON_KONA bond; the template requires it to equal every chain's
     /// live bond, as OPCMUpgradeV1000 does. Change the bond with SetDisputeGameArgs before migrating. By template policy
     /// ZK_DISPUTE_GAME is never passed to migrate(), so a live one would be removed with no error and the chain is
-    /// refused: disable it with an OPCMUpgradeV1000 re-run first, and enable it on the migrated set afterwards.
+    /// refused: disable it with an OPCMUpgradeV1000 re-run first.
     function _checkLiveGames(IDisputeGameFactoryV1000 dgf) internal view {
         if (dgf.gameImpls(SUPER_CANNON_KONA) != address(0)) {
             require(

@@ -89,14 +89,13 @@ contract OPCMUpgradeV1000SetupValidationTest is Test {
         );
     }
 
-    /// @dev A cannon64-kona-interop hash in the ZK prestate field is a wrong-variant mistake the validator would not
-    /// catch: it compares the on-chain args against the same input.
-    function test_rejects_zk_prestate_not_in_registry_as_kona_sp1() public {
+    /// @dev ZK_DISPUTE_GAME is refused, even with the kona-sp1 vkey the registry lists for U22.
+    function test_rejects_zk_dispute_game() public {
         string memory config =
-            _enableZK(vm.readFile(CONFIG), "0x03e5a54835d39c1d83b198314473e1f111c3539c04f65c3e8a9b8ccebe3737c9");
+            _enableZK(vm.readFile(CONFIG), "0x0073def5ff73ea4fa3adb828fa0839943e1fbf439e669779c66dcea387d71562");
         _expectSetupRevert(
-            _write("wrong-zk-prestate", config),
-            "OPCMUpgradeV1000: zkPrestate is not a kona-sp1 prestate in the registry for chain 1301"
+            _write("zk-enabled", config),
+            "OPCMUpgradeV1000: ZK_DISPUTE_GAME cannot be enabled: the OPCM's SP1 verifier uses BN254"
         );
     }
 
@@ -240,7 +239,7 @@ contract OPCMUpgradeV1000SetupValidationTest is Test {
         );
     }
 
-    /// @notice Turns ZK_DISPUTE_GAME on in every entry of the 048 config, with the 050 example's values and `prestate`.
+    /// @notice Turns ZK_DISPUTE_GAME on in every entry of the 048 config, with placeholder values and `prestate`.
     function _enableZK(string memory config, string memory prestate) internal pure returns (string memory) {
         return _edit(
             config,

@@ -76,7 +76,7 @@ The task is a single `Multicall3DelegateCall.aggregate3` from the L1PAO (selecto
 Each `upgrade` call carries the chain's `SystemConfigProxy`, six game configs in the fixed
 order 0, 1, 8, 5, 9, 10 and one extra instruction, `overrides.cfg.startingRespectedGameType`
 (ABI-encoded). Game types 0, 1, 8 and 10 are disabled (`enabled = false`, zero bond, empty args)
-everywhere; ZK (10) is enabled later, by eth/096 (OP Mainnet, Unichain) and eth/097 (Ink).
+everywhere. U22 does not enable ZK (10): eth/096 and eth/097 are cancelled.
 Game 5 (SUPER_PERMISSIONED) is enabled with the chain's current proposer as its
 only argument and no bond. Game 9 (SUPER_CANNON_KONA), where enabled, carries the kona-client
 v1.10.0-rc.1 `cannon64-kona-interop` prestate
