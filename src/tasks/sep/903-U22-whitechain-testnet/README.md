@@ -1,6 +1,6 @@
 # 903-U22-whitechain-testnet
 
-Status: DRAFT, READY TO SIMULATE (not signed)
+Status: READY TO SIGN (hashes verified by simulation at Safe nonce 8; not signed)
 
 ## Objective
 
@@ -26,6 +26,32 @@ Upgrade 22 (`op-contracts/v10.0.0`) on Whitechain Sepolia (chain id 1874): one
 
 This task is the L1 contract upgrade only. The Lagoon hardfork is a separate step and is not
 scheduled for Whitechain in the superchain-registry.
+
+## Rehearsal
+
+Rehearsed end to end on 2026-12-08 on a Sepolia replica of Whitechain (chain id 18741: custom gas
+token, permissioned, 1 s blocks, deployed at v8 with the same op-deployer build, then U21).
+
+- Same template and inputs as this task, apart from the chain's addresses. The upgrade executed
+  in one transaction
+  ([`0x53020458...cdb34`](https://sepolia.etherscan.io/tx/0x53020458edf73a43935fb477332033675c3d9307cdcb6cce4e089b885a3cdb34),
+  2,156,847 gas). The state diff had the same shape as here: 8 accounts, 15 slots.
+- After it: SystemConfig 4.4.0, OptimismPortal2 7.5.1, AnchorStateRegistry 5.1.0, DelayedWETH
+  3.0.0, ETHLockbox 2.1.0. Delays read 604800 / 302400 / 302400 seconds, respected game type 5,
+  lockbox unchanged.
+- The chain kept proposing on the pre-upgrade component versions (op-node v1.19.11, op-batcher
+  v1.17.4, op-proposer v1.17.1), so the L1 upgrade needs no component change beforehand.
+- Lagoon was then activated on the replica with op-node v1.21.0, op-reth v2.11.0, op-batcher
+  v1.19.0 and op-proposer v1.18.0. The fork block carried the 30 upgrade transactions, all
+  successful; it was batched and derived as safe, and the first proposal after the fork matched
+  the node's super root.
+
+Two things to know when moving a node to op-node v1.21.0:
+
+- `--sequencer.max-safe-lag` no longer exists; the node will not start with it.
+- Once `lagoon_time` is set, a chain that is not in the superchain-registry build must pass
+  `--interop.dependency-set` with a file containing only itself
+  (`{"dependencies":{"1874":{}}}`), or op-node exits at startup.
 
 ## Prerequisites
 
@@ -59,5 +85,5 @@ If the simulation fails with `block not found`, pin `FORK_BLOCK_NUMBER` a few bl
 
 ## Validation
 
-See [VALIDATION.md](./VALIDATION.md). Rehearsed on the replica devnet (chain id 18740) as
-sep/904-U22-whitechain-replica.
+See [VALIDATION.md](./VALIDATION.md). Re-simulated on 2026-12-08 at Sepolia head ~12294900: same
+hashes, same 8 accounts and 15 slots. See [Rehearsal](#rehearsal) for the replica run.

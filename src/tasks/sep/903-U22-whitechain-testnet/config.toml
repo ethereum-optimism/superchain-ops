@@ -18,7 +18,7 @@
 # This task is the L1 contract upgrade only. The Lagoon hardfork is separate and is not scheduled
 # for Whitechain in the superchain-registry.
 #
-# Rehearsed on the Whitechain replica devnet (chainId 18740): sep/904-U22-whitechain-replica.
+# Rehearsed on 2026-12-08 on the Whitechain replica devnet (chainId 18741), Lagoon activation included.
 #
 # Addresses come from addresses.json next to this file.
 # Executed by Whitechain's ProxyAdminOwner Safe 0x044a91B182C3B4c1b645421d9a3c498Dfa7cCb85
