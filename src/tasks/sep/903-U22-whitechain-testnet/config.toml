@@ -1,0 +1,56 @@
+# Upgrade 22 (op-contracts/v10.0.0) on Whitechain Sepolia (chainId 1874).
+# One OPCM.upgradeSuperchain on the chain's own SuperchainConfig, then one OPCM.upgrade.
+#
+# Prerequisite met: sep/902 (U21) was executed on 2026-11-23 (tx 0xb8d6155c...8bb6b). On 2026-12-08
+# the chain reports SystemConfig 4.3.0, portal 6.1.0, respectedGameType 5 and ETHLockbox
+# 0xA06f...7fee, and the Safe is at nonce 8. The v10 OPCM also enforces the sequence on-chain
+# through isPermittedUpgradeSequence.
+#
+# Whitechain is a custom-gas-token chain on permissioned proofs: it stays on SUPER_PERMISSIONED (5).
+# SUPER_CANNON_KONA (9) is not registered and stays disabled, and ZK_DISPUTE_GAME (10) cannot be
+# enabled (the template refuses it). The chain is not migrated: custom-gas-token chains cannot join
+# an interop set. Same shape as sep/127-U22-staging-devnet-6-opcm-upgrade-v1000 (EXECUTED).
+#
+# What v10 changes here: implementations, and the withdrawal delays move from immutables into
+# per-chain storage. The upgrade carries the live values forward (7d / 3.5d / 3.5d) and the template
+# asserts it; afterwards the ProxyAdminOwner can change them within the Upgrade 22 notice's bounds.
+#
+# This task is the L1 contract upgrade only. The Lagoon hardfork is separate and is not scheduled
+# for Whitechain in the superchain-registry.
+#
+# Rehearsed on the Whitechain replica devnet (chainId 18740): sep/904-U22-whitechain-replica.
+#
+# Addresses come from addresses.json next to this file.
+# Executed by Whitechain's ProxyAdminOwner Safe 0x044a91B182C3B4c1b645421d9a3c498Dfa7cCb85
+# (2-of-3, Safe 1.4.1; two owners carry an EIP-7702 delegation).
+
+l2chains = [
+    {name = "Whitechain Testnet", chainId = 1874}
+]
+
+templateName = "OPCMUpgradeV1000"
+fallbackAddressesJsonPath = "src/tasks/sep/903-U22-whitechain-testnet/addresses.json"
+
+skipOPCMVersionCheck = false
+
+[[opcmUpgrades]]
+chainId = 1874
+# Permissioned chain: SUPER_CANNON_KONA is disabled, so the prestate is zero (the template requires
+# zero iff the game is disabled; same as sep/127).
+cannonKonaPrestate = "0x0000000000000000000000000000000000000000000000000000000000000000"
+# Assert-only; the template requires an exact match with the v10 validator's output.
+expectedValidationErrors = "OVERRIDES-L1PAOMULTISIG,OVERRIDES-CHALLENGER,SYSCON-130,DF-60"
+startingRespectedGameType = 5 # SUPER_PERMISSIONED, unchanged
+superCannonKonaEnabled = false
+superCannonKonaInitBond = 0
+zkEnabled = false
+
+[addresses]
+# op-contracts/v10.0.0 OPCM on Sepolia (OPContractsManagerV2 10.0.0), as in sep/127 and sep/130.
+# version() returns "10.0.0", verified on-chain 2026-12-08.
+OPCM = "0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7"
+
+[storageCodeExceptions]
+# REQUIRED: SystemConfig slot 0x6c packs superchainConfig (low 160 bits) with minBaseFee above it,
+# and Whitechain's minBaseFee is 5 gwei, so the code-presence check would misread the slot.
+"0x9328Ea869949f33c57B7b680B6EdB58769e2181c" = ["0x000000000000000000000000000000000000000000000000000000000000006c"]
