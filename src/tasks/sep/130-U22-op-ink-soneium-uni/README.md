@@ -1,6 +1,6 @@
 # 130-U22-op-ink-soneium-uni
 
-Status: [READY TO SIGN]
+Status: [EXECUTED](https://sepolia.etherscan.io/tx/0x284daae348804d032797cd4efe271b42a7231547081a401f7800bca78d96521a)
 
 ## Objective
 
