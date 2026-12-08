@@ -32,7 +32,11 @@ scheduled for Whitechain in the superchain-registry.
 Rehearsed end to end on 2026-12-08 on a Sepolia replica of Whitechain (chain id 18741: custom gas
 token, permissioned, 1 s blocks, deployed at v8 with the same op-deployer build, then U21).
 
-- Same template and inputs as this task, apart from the chain's addresses. The upgrade executed
+- Same template and inputs as this task, apart from the chain's addresses. Two differences: the
+  replica Safe is 1-of-1 with a plain EOA owner (executed with a pre-validated signature, so the
+  EIP-7702 patch and the two-signature flow were exercised only in this task's own simulation), and
+  the replica's `minBaseFee` is 0, so the packed SystemConfig slot exception was likewise exercised
+  only here. The upgrade executed
   in one transaction
   ([`0x53020458...cdb34`](https://sepolia.etherscan.io/tx/0x53020458edf73a43935fb477332033675c3d9307cdcb6cce4e089b885a3cdb34),
   2,156,847 gas). The state diff had the same shape as here: 8 accounts, 15 slots.
