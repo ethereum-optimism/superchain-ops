@@ -1,4 +1,4 @@
-# 130-U21-giwa-sepolia
+# 135-U21-giwa-sepolia
 
 Status: [EXECUTED](https://sepolia.etherscan.io/tx/0xbfca185df67cf6177cad402779c16f8e662b88598432e6dc3788a64f99d9d5a0)
 
@@ -33,11 +33,11 @@ This is a **nested** task: signers act through one of the ProxyAdminOwner's two 
 the child-safe argument (`DunamuUpgradeSafe` or `GIWASecurityCouncil`) is required.
 
 ```bash
-cd src/tasks/sep/130-U21-giwa-sepolia
+cd src/tasks/sep/135-U21-giwa-sepolia
 
-just simulate-stack sep 130-U21-giwa-sepolia DunamuUpgradeSafe   # or GIWASecurityCouncil
+just simulate-stack sep 135-U21-giwa-sepolia DunamuUpgradeSafe   # or GIWASecurityCouncil
 
-SKIP_DECODE_AND_PRINT=1 just sign-stack sep 130-U21-giwa-sepolia DunamuUpgradeSafe   # or GIWASecurityCouncil
+SKIP_DECODE_AND_PRINT=1 just sign-stack sep 135-U21-giwa-sepolia DunamuUpgradeSafe   # or GIWASecurityCouncil
 ```
 
 ## Execution
@@ -48,7 +48,7 @@ Pass `TENDERLY_GAS` explicitly: forge's own gas estimate is too low for the chil
 (the inner Safe call runs out of gas with `GS013`).
 
 ```bash
-cd src/tasks/sep/130-U21-giwa-sepolia
+cd src/tasks/sep/135-U21-giwa-sepolia
 
 TENDERLY_GAS=10000000 SIGNATURES=0x... just approve DunamuUpgradeSafe
 TENDERLY_GAS=10000000 SIGNATURES=0x... just approve GIWASecurityCouncil
