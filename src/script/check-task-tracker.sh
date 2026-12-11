@@ -1,0 +1,102 @@
+#!/bin/bash
+set -euo pipefail
+
+# Validate plans first, then compare only the ones with existing task folders.
+# TASKS_DIR lets the regression tests use an isolated task tree.
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "${TASKS_DIR:-$script_dir/../tasks}"
+shopt -s nullglob
+
+read_toml() {
+    yq -p toml -o json '.' "$1" || {
+        echo "Cannot parse $1. Quote dates as \"YYYY-MM-DD\"." >&2
+        exit 1
+    }
+}
+
+validate_plans() {
+    jq -c '
+        def check(ok; message): if ok then . else error(message) end;
+        def filled: type == "string" and test("\\S") and (test("^\\s*TODO\\s*$"; "i") | not);
+        def task_id: type == "string" and test("^[a-z-]+/[0-9]{3}-[A-Za-z0-9._-]+\\z");
+        # Round-trip dates to catch values like February 30.
+        def date: type == "string" and
+            (try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d")) catch null) == .;
+
+        def plan:
+            check(type == "object" and (.id | task_id); "Expected a task id like eth/098-my-task")
+            | .id as $id
+            | reduce ("summary", "templateName", "author", "facilitator") as $field (.;
+                check(.[$field] | filled; "\($id): provide a non-empty \($field)"))
+            | check((.safes | type) == "array" and (.safes | length) > 0 and all(.safes[]; filled);
+                    "\($id): safes must list at least one Safe")
+            | check((.reviewers | type) == "array" and all(.reviewers[]; filled)
+                    and (.reviewers | map(gsub("^\\s+|\\s+$"; "") | ascii_downcase) | unique | length) >= 2;
+                    "\($id): provide at least two distinct reviewers")
+            | check((.signingWindow | type) == "object" and (.signingWindow.start | date)
+                    and (.signingWindow.end | date) and .signingWindow.start <= .signingWindow.end;
+                    "\($id): signingWindow needs YYYY-MM-DD dates with start <= end")
+            | check(.targetExecution | date; "\($id): targetExecution must be a YYYY-MM-DD date")
+            | check(.chainIds == null or ((.chainIds | type) == "array"
+                    and all(.chainIds[]; type == "number" and floor == . and . > 0));
+                    "\($id): chainIds must be an array of positive integers")
+            | check(.after == null or ((.after | type) == "array" and all(.after[]; task_id));
+                    "\($id): after must be an array of task IDs")
+            | check(.contingencyFor == null or (.contingencyFor | task_id);
+                    "\($id): contingencyFor must be a task ID");
+
+        check((.cutoff | type) == "object"; "Expected a [cutoff] table")
+        | check((keys - ["cutoff", "task"]) == []; "Only [cutoff] and [[task]] are supported")
+        | check(.task == null or (.task | type) == "array"; "Use [[task]] for each plan")
+        | .task = (.task // [] | map(plan))
+    '
+}
+
+# Each plan reserves its network and number before the folder exists.
+check_folders() {
+    jq -r '
+        def prefix: split("/") | .[0] + "/" + .[1][:3];
+        ($ARGS.positional | map(rtrimstr("/"))) as $paths
+        | ($paths | map(select(contains("/") | not)) - ["types"]) as $networks
+        | ($paths | map(select(contains("/")))) as $folders
+        | (.task | map(.id)) as $ids
+        | (.cutoff | to_entries[]
+            | select((.key as $net | $networks | index($net)) == null
+                     or (.value | type != "number" or floor != . or . < 0))
+            | error("Invalid network or cutoff for \(.key)")),
+          ($ids | group_by(.)[] | select(length > 1) | error("Duplicate task id \(.[0])")),
+          (($folders + $ids) | unique | group_by(prefix)[] | select(length > 1)
+            | error("Conflicting task numbers: \(join(", "))")),
+          (($folders - $ids)[] as $folder
+            | ($folder | split("/")) as [$net, $name]
+            | select(($name[:3] | tonumber) > (.cutoff[$net] // -1))
+            | error("Missing tracker entry for \($folder)")),
+          (.task[] | select(.id as $id | $folders | index($id))
+            | "\(.id)\t\({templateName, chainIds: (.chainIds // [])} | tojson)")
+    ' --args -- */ */[0-9][0-9][0-9]-*/
+}
+
+check_config() {
+    local id=$1 plan=$2
+    if [[ ! -f "$id/config.toml" ]]; then
+        echo "Missing $id/config.toml" >&2
+        exit 1
+    fi
+
+    read_toml "$id/config.toml" | jq -e --arg id "$id" --argjson plan "$plan" '
+        if .templateName != $plan.templateName then
+            error("\($id): templateName in config.toml (\(.templateName)) differs from plan (\($plan.templateName))")
+        elif .l2chains != null and (.l2chains | type) != "array" then
+            error("\($id): l2chains in config.toml must be an array")
+        elif [.l2chains[]?.chainId] != $plan.chainIds then
+            error("\($id): chain IDs in config.toml (\([.l2chains[]?.chainId])) differ from plan (\($plan.chainIds))")
+        else true end
+    ' >/dev/null
+}
+
+read_toml tracker.toml | validate_plans | check_folders |
+    while IFS=$'\t' read -r id plan; do
+        check_config "$id" "$plan"
+    done
+
+echo "✅ Task tracker is valid"

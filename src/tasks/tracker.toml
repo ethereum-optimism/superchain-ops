@@ -1,0 +1,31 @@
+# Add one [[task]] per plan in task ID order. See docs/NEW_TASK_GUIDE.md
+# for a copyable example. Merge the plan before opening the task PR.
+# Keep status in each task's README and never list individual signers here.
+# Run `just check-tracker` from src/ to validate plans and task configs.
+
+# Last task numbers before tracking began. Leave these fixed.
+# Networks without a cutoff require entries starting at 000.
+[cutoff]
+eth = 97
+sep = 135
+
+# Template: copy this block below the last entry, uncomment it and fill it in.
+#
+# [[task]]
+# id = ""                  # task folder path under src/tasks, e.g. "eth/098-my-task"
+# summary = ""             # what the task does, in one sentence
+# templateName = ""        # same as templateName in the task's config.toml
+# chainIds = []            # same chain IDs, in the same order, as l2chains in config.toml; omit if none
+# safes = []               # Safes that sign, e.g. ["FoundationUpgradeSafe", "SecurityCouncil"]
+# signingWindow = { start = "YYYY-MM-DD", end = "YYYY-MM-DD" }
+# targetExecution = "YYYY-MM-DD"
+# author = ""
+# facilitator = ""
+# reviewers = ["", ""]     # at least two different people; never list signers
+#
+# Optional, only when they apply:
+# after = []               # task IDs that must execute first, e.g. ["eth/097-..."]
+# contingencyFor = ""      # task ID this one replaces if needed (they share a nonce)
+# release = ""             # e.g. "op-contracts/v10.0.0"
+# governance = ""          # link to the governance proposal
+# waitingPeriod = ""       # timelock before execution, if any

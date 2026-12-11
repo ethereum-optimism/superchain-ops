@@ -4,7 +4,43 @@ This guide walks through the process of creating new tasks using existing templa
 
 ## Quick Start
 
-To scaffold a new task using an existing template:
+### Plan the task
+
+Add a `[[task]]` entry to [src/tasks/tracker.toml](../src/tasks/tracker.toml) in its own PR.
+Get the plan approved and merged before opening the task PR. Reviewers check this sequence manually.
+
+Choose the next number for the network after checking both the tracker and `just task ls` from
+`src/`. A plan reserves its number even before the folder exists. Keep entries sorted by `id`.
+
+For example, a plan for a hypothetical upgrade might look like this.
+
+```toml
+[[task]]
+id = "eth/098-example-upgrade"
+summary = "Upgrade OP Mainnet and Unichain"
+templateName = "OPCMUpgradeV1000"
+chainIds = [10, 130]
+safes = ["FoundationUpgradeSafe", "SecurityCouncil"]
+signingWindow = { start = "2027-01-11", end = "2027-01-13" }
+targetExecution = "2027-01-15"
+author = "Alice"
+facilitator = "Bob"
+reviewers = ["Casey", "Drew"]
+```
+
+- Use the exact folder path relative to `src/tasks/` as the `id`. Leave the historical cutoffs fixed.
+- List chain IDs in the same order as `config.toml`'s `l2chains`. Omit `chainIds` for tasks without L2 chains.
+- Quote dates as `"YYYY-MM-DD"`. Name at least two distinct reviewers. Never list individual signers.
+- When applicable, add `after` (an array of prerequisite task IDs), `contingencyFor` (a task ID),
+  `release`, `governance` or `waitingPeriod`. Omit unused fields. Keep status in the task README.
+
+Run `just check-tracker` from `src/` before submitting the plan and again after configuring the task.
+CI runs the same check. A plan can exist on its own. Once the folder exists, the checker requires
+`config.toml` and compares its template and ordered chain IDs with the plan.
+
+### Scaffold the task
+
+Use the planned folder name and template when prompted.
 
 ```bash
 cd src/
