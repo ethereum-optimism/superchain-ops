@@ -243,6 +243,10 @@ list-stack NETWORK="" TASK="":
         forge script ${root_dir}/src/tasks/StackedSimulator.sol:StackedSimulator --sig "listStack(string,string)" {{NETWORK}} {{TASK}}
     fi
 
+# Check src/tasks/tracker.toml: every new task has a valid entry that matches its config.toml.
+check-tracker:
+    bash ./script/check-task-tracker.sh
+
 # Example of 'depth' as a concept when using nested safes:
 #  ┌────────────────────┐      
 #  │ Child Safe Depth 2 │

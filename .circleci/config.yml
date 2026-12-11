@@ -291,6 +291,17 @@ jobs:
       - run:
           name: check task names
           command: (cd src/script && ./check-task-names.sh)
+  # Check that every new task has a valid entry in src/tasks/tracker.toml that matches its config.toml.
+  check_task_tracker:
+    docker:
+      - image: <<pipeline.parameters.default_docker_image>>
+    steps:
+      - checkout-with-mise
+      - run:
+          name: check task tracker
+          command: |
+            bash ./test/script/test-check-task-tracker.sh
+            (cd src && just check-tracker)
   # Check that structs used with JSON/TOML parseRaw have alphabetically ordered fields.
   # This prevents a subtle bug where Foundry's parseRaw orders keys alphabetically,
   # causing abi.decode to assign values to wrong fields if struct fields aren't sorted. See:
@@ -447,6 +458,7 @@ workflows:
           context:
             - circleci-repo-readonly-authenticated-github-token
       - check_task_names
+      - check_task_tracker
       - check_struct_order
       - check_task_statuses:
           context:

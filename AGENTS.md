@@ -68,7 +68,13 @@ These apply to every governance task:
 
 ## Authoring a task
 
-1. Scaffold from an existing template:
+1. Add a plan to `src/tasks/tracker.toml` using the
+   [example in the task guide](docs/NEW_TASK_GUIDE.md#plan-the-task).
+   Use the task's folder path as its `id` (for example `eth/098-my-task`).
+   Run `just check-tracker` from `src/`. Get the plan approved and merged in
+   its own PR before opening the task PR. Reviewers check PR order manually.
+
+2. Scaffold from an existing template:
 
    ```bash
    cd src/
@@ -78,9 +84,11 @@ These apply to every governance task:
    Follow the prompts to create a task directory with pre-populated `README.md`
    and `config.toml`.
 
-2. Fill in the task configuration and write a complete `VALIDATION.md`.
+3. Fill in the task configuration and write a complete `VALIDATION.md`.
+   Run `just check-tracker` again to compare the template and ordered chain IDs
+   with the plan. CI runs the same check.
 
-3. Run a Tenderly simulation and review every state change before requesting
+4. Run a Tenderly simulation and review every state change before requesting
    review:
 
    ```bash
@@ -93,7 +101,7 @@ These apply to every governance task:
    just simulate-stack <network> <your-task-name>
    ```
 
-4. Open the Tenderly link, verify every state diff against your `VALIDATION.md`,
+5. Open the Tenderly link, verify every state diff against your `VALIDATION.md`,
    and confirm there are no unexpected changes. As the author you are
    responsible for understanding the full impact; reviewers and signers rely on
    your analysis.

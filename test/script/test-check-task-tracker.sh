@@ -1,0 +1,125 @@
+#!/bin/bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+checker="$repo_root/src/script/check-task-tracker.sh"
+
+# mise shims choose a tool version from the current folder, and the fixture below lives
+# outside the repo. Put the repo's pinned yq and jq on PATH before leaving it.
+if command -v mise >/dev/null 2>&1 &&
+    yq_bin=$(cd "$repo_root" && mise which yq 2>/dev/null) &&
+    jq_bin=$(cd "$repo_root" && mise which jq 2>/dev/null); then
+    PATH="$(dirname "$yq_bin"):$(dirname "$jq_bin"):$PATH"
+    export PATH
+fi
+
+fixture_dir=$(mktemp -d)
+trap 'rm -rf "$fixture_dir"' EXIT
+export TASKS_DIR="$fixture_dir"
+cd "$fixture_dir"
+mkdir -p eth/097-legacy sep/135-legacy eth/rehearsals types
+
+cutoffs='[cutoff]
+eth = 97
+sep = 135'
+plan='[[task]]
+id = "eth/098-example"
+summary = "Upgrade two chains"
+templateName = "Example"
+chainIds = [10, 130]
+safes = ["FoundationUpgradeSafe"]
+signingWindow = { start = "2028-02-29", end = "2028-03-01" }
+targetExecution = "2028-03-02"
+author = "Alice"
+facilitator = "Bob"
+reviewers = ["Casey", "Drew"]'
+
+# For failures, require the expected diagnostic so unrelated errors cannot pass.
+check() {
+    local name=$1 expected=${2:-} output
+    if output=$(bash "$checker" 2>&1); then
+        if [[ -n "$expected" ]]; then
+            echo "FAIL: $name passed, expected $expected" >&2
+            exit 1
+        fi
+    elif [[ -z "$expected" || "$output" != *"$expected"* ]]; then
+        echo "FAIL: $name: $output" >&2
+        exit 1
+    fi
+    echo "PASS: $name"
+}
+
+write_tracker() {
+    printf '%s\n' "$cutoffs" "$@" > tracker.toml
+}
+
+write_tracker
+check "legacy tasks at cutoff"
+printf '[cutoff]\nsep = 135\n' > tracker.toml
+check "missing network cutoff still checks folders" "Missing tracker entry for eth/097-legacy"
+write_tracker 'other = 1'
+check "unknown cutoff" "Invalid network or cutoff"
+write_tracker '[task]'
+check "wrong table type" 'Use [[task]]'
+write_tracker '[[tasks]]' 'id = "eth/098-example"'
+check "misspelled table" 'Only [cutoff] and [[task]]'
+write_tracker '[[task'
+check "invalid TOML" "Cannot parse tracker.toml"
+write_tracker "$plan"
+check "plan before folder exists"
+write_tracker "$plan" 'after = ["eth/097-legacy"]' 'contingencyFor = "eth/097-legacy"'
+check "optional task references"
+write_tracker "$plan" 'after = "eth/097-legacy"'
+check "invalid dependency list" "after must be an array"
+write_tracker "$plan" 'contingencyFor = "097-legacy"'
+check "invalid contingency ID" "contingencyFor must be a task ID"
+write_tracker "$plan" "$plan"
+check "duplicate plan" "Duplicate task id"
+write_tracker "$plan" "${plan/098-example/098-other}"
+check "duplicate planned number" "Conflicting task numbers"
+write_tracker "${plan/098-example/097-other}"
+check "collision with legacy folder" "Conflicting task numbers"
+write_tracker "$plan" "${plan/eth/sep}"
+check "same number on different networks"
+write_tracker "${plan/2028-02-29/2027-02-29}"
+check "invalid leap day" "signingWindow"
+write_tracker "${plan/2028-03-01/2028-02-28}"
+check "inverted window" "signingWindow"
+write_tracker "${plan/2028-03-02/2028-04-31}"
+check "invalid execution date" "targetExecution"
+write_tracker "${plan/Drew/ casey }"
+check "duplicate reviewer" "distinct reviewers"
+write_tracker "${plan/, \"Drew\"/}"
+check "only one reviewer" "distinct reviewers"
+write_tracker "${plan/Alice/TODO}"
+check "placeholder author" "author"
+write_tracker "${plan/130/-1}"
+check "negative chain ID" "chainIds"
+write_tracker "${plan/130/1.5}"
+check "fractional chain ID" "chainIds"
+
+mkdir eth/098-example
+write_tracker
+check "missing entry" "Missing tracker entry for eth/098-example"
+write_tracker "$plan"
+check "missing config" "Missing eth/098-example/config.toml"
+config=eth/098-example/config.toml
+echo 'templateName = "Other"' > "$config"
+check "template mismatch" "templateName"
+echo 'templateName = "Example"' > "$config"
+check "missing chains" "chain IDs"
+write_tracker "$(printf '%s\n' "$plan" | grep -v '^chainIds')"
+check "L1-only task"
+write_tracker "$plan"
+echo 'l2chains = [{chainId = 130}, {chainId = 10}]' >> "$config"
+check "chain order mismatch" "chain IDs"
+printf '%s\n' 'templateName = "Example"' 'l2chains = [{chainId = 10}, {chainId = 130}]' > "$config"
+check "matching config"
+
+mkdir -p oeth/000-first
+check "new network starts at zero" "Missing tracker entry for oeth/000-first"
+write_tracker "$plan" "${plan/eth\/098-example/oeth/000-first}"
+cp "$config" oeth/000-first/config.toml
+check "multiple matching configs"
+echo 'templateName = "Other"' > oeth/000-first/config.toml
+check "mismatch in second config" "oeth/000-first: templateName"
