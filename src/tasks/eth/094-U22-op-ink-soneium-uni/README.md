@@ -1,6 +1,6 @@
 # 094-U22-op-ink-soneium-uni
 
-Status: [READY TO SIGN]
+Status: [EXECUTED](https://etherscan.io/tx/0x493d87bb27099cbdfb79bda86eddc4facb1a0d80e70514b4698cb3233154cd17)
 
 ## Objective
 
