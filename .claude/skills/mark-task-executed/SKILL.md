@@ -31,6 +31,7 @@ Status: [EXECUTED](https://etherscan.io/tx/0x<hash>)
 - **Network → explorer base URL:**
   - `src/tasks/eth/...` (Ethereum mainnet) → `https://etherscan.io/tx/<hash>`
   - `src/tasks/sep/...` (Sepolia) → `https://sepolia.etherscan.io/tx/<hash>`
+  - `src/tasks/sep-devnets/...` (Sepolia) → `https://sepolia.etherscan.io/tx/<hash>`
   - For other networks, use that network's canonical block explorer tx URL.
 - Do not touch any other line in the README, and do not edit `config.toml` or
   `VALIDATION.md`.
@@ -38,9 +39,9 @@ Status: [EXECUTED](https://etherscan.io/tx/0x<hash>)
 ## Steps
 
 1. **Map each task to its execution tx hash.** The requester usually provides
-   them (e.g. "056 → 0xabc…"). Match by the leading task number. If a mapping is
-   ambiguous, ask rather than guess — a wrong tx link on a governance task is a
-   correctness bug.
+   them (e.g. "sep-devnets/001 → 0xabc…"). Match by `<network>/<###>` because
+   task numbers repeat across networks. If a mapping is ambiguous, ask rather
+   than guess — a wrong tx link on a governance task is a correctness bug.
 2. **Find each task directory:** `src/tasks/<network>/<###>-<name>/README.md`.
    (`ls src/tasks/eth | grep '^056'`.)
 3. **Edit the status line** per the convention above for each task.

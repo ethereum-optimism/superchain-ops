@@ -3,6 +3,7 @@
 /runbooks           @ethereum-optimism/solutions @Wazabie @sbvegan @mds1
 /src                @ethereum-optimism/contract-reviewers @Wazabie @sbvegan @mds1
 /src/tasks/sep      @ethereum-optimism/solutions @ethereum-optimism/contract-reviewers @Wazabie @sbvegan @mds1
+/src/tasks/sep-devnets @ethereum-optimism/solutions @ethereum-optimism/contract-reviewers @Wazabie @sbvegan @mds1
 
 # GitHub Actions inputs
 /.github/ @ethereum-optimism/cloud-security
