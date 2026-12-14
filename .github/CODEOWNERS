@@ -1,8 +1,8 @@
-*                   @ethereum-optimism/evm-safety @Wazabie @sbvegan
+*                   @Wazabie @sbvegan @mds1
 
-/runbooks           @ethereum-optimism/solutions @ethereum-optimism/evm-safety @Wazabie @sbvegan
-/src                @ethereum-optimism/contract-reviewers @ethereum-optimism/evm-safety @Wazabie @sbvegan
-/src/tasks/sep      @ethereum-optimism/solutions @ethereum-optimism/contract-reviewers @ethereum-optimism/evm-safety @Wazabie @sbvegan
+/runbooks           @ethereum-optimism/solutions @Wazabie @sbvegan @mds1
+/src                @ethereum-optimism/contract-reviewers @Wazabie @sbvegan @mds1
+/src/tasks/sep      @ethereum-optimism/solutions @ethereum-optimism/contract-reviewers @Wazabie @sbvegan @mds1
 
 # GitHub Actions inputs
 /.github/ @ethereum-optimism/cloud-security
