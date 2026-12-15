@@ -158,7 +158,7 @@ jobs:
             just install
             (cd src/ && just --justfile ci.just check-superchain-registry-latest)
       - notify-failures-on-main:
-          mentions: "<!subteam^S07K486JEH4>"
+          mentions: "<!subteam^S07F1JJ80BW>"
 
   stacked_simulation:
     description: "Runs a stacked simulation"
@@ -167,7 +167,7 @@ jobs:
         type: string
       mentions:
         type: string
-        default: "<!subteam^S07K486JEH4>"
+        default: "<!subteam^S07F1JJ80BW>"
     docker:
       - image: <<pipeline.parameters.default_docker_image>>
     resource_class: xlarge
@@ -233,7 +233,7 @@ jobs:
             # Run manually with: forge test --match-contract Integration
             forge test --skip Integration -vvv
       - notify-failures-on-main:
-          mentions: "<!subteam^S07K486JEH4>"
+          mentions: "<!subteam^S07F1JJ80BW>"
 
   template_regression_tests:
     docker:
@@ -249,7 +249,7 @@ jobs:
           command: |
             (cd src/ && just --justfile ci.just simulate-all-templates)
       - notify-failures-on-main:
-          mentions: "<!subteam^S07K486JEH4>"
+          mentions: "<!subteam^S07F1JJ80BW>"
 
   just_new_recipe_tests:
     docker:
@@ -480,6 +480,15 @@ workflows:
       - stacked_simulation:
           name: stacked_simulation_sep
           network: "sep"
+          mentions: "<!subteam^S07F1JJ80BW>"
+          context:
+            - circleci-repo-readonly-authenticated-github-token
+            - circleci-repo-rpc-secrets
+
+      # Stacked simulations for OP Labs devnets on Sepolia (src/tasks/sep-devnets).
+      - stacked_simulation:
+          name: stacked_simulation_sep_devnets
+          network: "sep-devnets"
           mentions: "<!subteam^S07F1JJ80BW>"
           context:
             - circleci-repo-readonly-authenticated-github-token
