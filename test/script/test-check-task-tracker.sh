@@ -32,7 +32,7 @@ signingWindow = { start = "2028-02-29", end = "2028-03-01" }
 targetExecution = "2028-03-02"
 author = "Alice"
 facilitator = "Bob"
-reviewers = ["Casey", "Drew"]'
+backupFacilitator = "Casey"'
 
 # For failures, require the expected diagnostic so unrelated errors cannot pass.
 check() {
@@ -87,10 +87,24 @@ write_tracker "${plan/2028-03-01/2028-02-28}"
 check "inverted window" "signingWindow"
 write_tracker "${plan/2028-03-02/2028-04-31}"
 check "invalid execution date" "targetExecution"
-write_tracker "${plan/Drew/ casey }"
-check "duplicate reviewer" "distinct reviewers"
-write_tracker "${plan/, \"Drew\"/}"
-check "only one reviewer" "distinct reviewers"
+write_tracker "${plan/2028-03-02/2028-02-29}"
+check "execution before the window ends" "targetExecution must be on or after"
+write_tracker "${plan/2028-03-02/2028-03-01}"
+check "execution on the last signing day"
+write_tracker "${plan/start = /begin = }"
+check "unknown signing window field" "signingWindow"
+write_tracker "$(printf '%s\n' "$plan" | grep -v '^backupFacilitator')"
+check "missing backup facilitator" "backupFacilitator"
+write_tracker "${plan/Casey/ bob }"
+check "backup is the facilitator" "backupFacilitator must differ"
+write_tracker "$plan" 'reviewers = ["Casey", "Drew"]'
+check "removed reviewers field" "unknown field reviewers"
+write_tracker "$plan" 'realease = "op-contracts/v10.0.0"'
+check "misspelled optional field" "unknown field realease"
+write_tracker "$plan" 'release = "op-contracts/v10.0.0"' 'governance = "https://example.com"' 'waitingPeriod = "7 days"'
+check "optional fields"
+write_tracker "${plan/098-example/099-later}" "$plan"
+check "entries out of order" "Keep entries sorted by id"
 write_tracker "${plan/Alice/TODO}"
 check "placeholder author" "author"
 write_tracker "${plan/130/-1}"

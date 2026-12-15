@@ -1,4 +1,4 @@
-# Add one [[task]] per plan in task ID order. See docs/NEW_TASK_GUIDE.md
+# Add one [[task]] per plan, sorted by id. See docs/NEW_TASK_GUIDE.md
 # for a copyable example. Merge the plan before opening the task PR.
 # Keep status in each task's README and never list individual signers here.
 # Run `just check-tracker` from src/ to validate plans and task configs.
@@ -21,7 +21,7 @@ sep = 135
 # targetExecution = "YYYY-MM-DD"
 # author = ""
 # facilitator = ""
-# reviewers = ["", ""]     # at least two different people; never list signers
+# backupFacilitator = ""   # takes over if the facilitator cannot continue; a different person
 #
 # Optional, only when they apply:
 # after = []               # task IDs that must execute first, e.g. ["eth/097-..."]

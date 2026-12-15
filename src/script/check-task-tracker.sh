@@ -23,20 +23,28 @@ validate_plans() {
         def date: type == "string" and
             (try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d")) catch null) == .;
 
+        def known_keys: ["id", "summary", "templateName", "chainIds", "safes", "signingWindow", "targetExecution",
+            "author", "facilitator", "backupFacilitator", "after", "contingencyFor", "release", "governance",
+            "waitingPeriod"];
+        def name: gsub("^\\s+|\\s+$"; "") | ascii_downcase;
+
         def plan:
             check(type == "object" and (.id | task_id); "Expected a task id like eth/098-my-task")
             | .id as $id
-            | reduce ("summary", "templateName", "author", "facilitator") as $field (.;
+            | check((keys - known_keys) == []; "\($id): unknown field \((keys - known_keys) | join(", "))")
+            | reduce ("summary", "templateName", "author", "facilitator", "backupFacilitator") as $field (.;
                 check(.[$field] | filled; "\($id): provide a non-empty \($field)"))
+            | check((.facilitator | name) != (.backupFacilitator | name);
+                    "\($id): backupFacilitator must differ from facilitator")
             | check((.safes | type) == "array" and (.safes | length) > 0 and all(.safes[]; filled);
                     "\($id): safes must list at least one Safe")
-            | check((.reviewers | type) == "array" and all(.reviewers[]; filled)
-                    and (.reviewers | map(gsub("^\\s+|\\s+$"; "") | ascii_downcase) | unique | length) >= 2;
-                    "\($id): provide at least two distinct reviewers")
-            | check((.signingWindow | type) == "object" and (.signingWindow.start | date)
-                    and (.signingWindow.end | date) and .signingWindow.start <= .signingWindow.end;
-                    "\($id): signingWindow needs YYYY-MM-DD dates with start <= end")
+            | check((.signingWindow | type) == "object" and ((.signingWindow | keys) - ["end", "start"]) == []
+                    and (.signingWindow.start | date) and (.signingWindow.end | date)
+                    and .signingWindow.start <= .signingWindow.end;
+                    "\($id): signingWindow needs only start and end, as YYYY-MM-DD dates with start <= end")
             | check(.targetExecution | date; "\($id): targetExecution must be a YYYY-MM-DD date")
+            | check(.targetExecution >= .signingWindow.end;
+                    "\($id): targetExecution must be on or after signingWindow.end")
             | check(.chainIds == null or ((.chainIds | type) == "array"
                     and all(.chainIds[]; type == "number" and floor == . and . > 0));
                     "\($id): chainIds must be an array of positive integers")
@@ -49,6 +57,9 @@ validate_plans() {
         | check((keys - ["cutoff", "task"]) == []; "Only [cutoff] and [[task]] are supported")
         | check(.task == null or (.task | type) == "array"; "Use [[task]] for each plan")
         | .task = (.task // [] | map(plan))
+        | reduce range(1; .task | length) as $i (.;
+            check(.task[$i - 1].id <= .task[$i].id;
+                  "Keep entries sorted by id: \(.task[$i].id) must come before \(.task[$i - 1].id)"))
     '
 }
 

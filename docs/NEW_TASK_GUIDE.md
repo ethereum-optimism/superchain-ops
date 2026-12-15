@@ -25,12 +25,14 @@ signingWindow = { start = "2027-01-11", end = "2027-01-13" }
 targetExecution = "2027-01-15"
 author = "Alice"
 facilitator = "Bob"
-reviewers = ["Casey", "Drew"]
+backupFacilitator = "Casey"
 ```
 
 - Use the exact folder path relative to `src/tasks/` as the `id`. Leave the historical cutoffs fixed.
 - List chain IDs in the same order as `config.toml`'s `l2chains`. Omit `chainIds` for tasks without L2 chains.
-- Quote dates as `"YYYY-MM-DD"`. Name at least two distinct reviewers. Never list individual signers.
+- Quote dates as `"YYYY-MM-DD"`. `targetExecution` must be on or after `signingWindow.end`.
+- Name a `backupFacilitator` who is not the `facilitator`. Never list individual signers. Reviewers are not listed:
+  they are the reviewers of the task PR.
 - When applicable, add `after` (an array of prerequisite task IDs), `contingencyFor` (a task ID),
   `release`, `governance` or `waitingPeriod`. Omit unused fields. Keep status in the task README.
 
