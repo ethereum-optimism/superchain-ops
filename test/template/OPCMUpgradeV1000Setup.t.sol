@@ -12,13 +12,6 @@ contract OPCMUpgradeV1000SetupHarness is OPCMUpgradeV1000 {
         superchainAddrRegistry = new SuperchainAddressRegistry(configPath);
         _templateSetup(configPath, address(0));
     }
-
-    /// @dev Discovers the Sepolia chains, then runs setup as if on L1 mainnet (chain ID 1).
-    function setupForTestAsMainnet(string memory configPath) external {
-        superchainAddrRegistry = new SuperchainAddressRegistry(configPath);
-        vm.chainId(1);
-        _templateSetup(configPath, address(0));
-    }
 }
 
 /// @notice Exercises the `_templateSetup` checks of OPCMUpgradeV1000 against the 048 example task.
@@ -31,7 +24,8 @@ contract OPCMUpgradeV1000SetupValidationTest is Test {
 
     address internal constant SUPERCHAIN_CONFIG = 0xC2Be75506d5724086DEB7245bd260Cc9753911Be;
     address internal constant FOUNDATION_UPGRADE_SAFE = 0xDEe57160aAfCF04c34C887B5962D0a69676d3C8B;
-    string constant SKIP_UPGRADE_SUPERCHAIN = "skipOPCMVersionCheck = false\nskipUpgradeSuperchain = true";
+    string constant TEMPLATE_NAME = 'templateName = "OPCMUpgradeV1000"';
+    string constant SKIP_UPGRADE_SUPERCHAIN = 'templateName = "OPCMUpgradeV1000"\nskipUpgradeSuperchain = true';
     string constant SKIP_UPGRADE_SUPERCHAIN_ERR =
         "OPCMUpgradeV1000: skipUpgradeSuperchain requires SuperchainConfig at or above the OPCM's version";
 
@@ -164,24 +158,11 @@ contract OPCMUpgradeV1000SetupValidationTest is Test {
         _expectSetupRevert(CONFIG, "OPCMUpgradeV1000: OPCM has dev features enabled");
     }
 
-    function test_rejects_skip_version_check_on_mainnet() public {
-        string memory path = _write(
-            "skip-version-check-mainnet",
-            _edit(vm.readFile(CONFIG), "skipOPCMVersionCheck = false", "skipOPCMVersionCheck = true")
-        );
-        OPCMUpgradeV1000SetupHarness harness = new OPCMUpgradeV1000SetupHarness();
-        vm.expectRevert(bytes("OPCMUpgradeV1000: skipOPCMVersionCheck is not allowed on mainnet"));
-        harness.setupForTestAsMainnet(path);
-        MultisigTaskTestHelper.removeFile(path);
-    }
-
     /// @dev The OPCM only requires the SuperchainConfig not to be behind its SuperchainConfig implementation (2.5.0 in
     /// v10). Setup accepts one at that version or one a later release moved ahead, and refuses one that is behind.
     function test_skipUpgradeSuperchain_requires_superchain_config_not_behind_opcm() public {
-        string memory path = _write(
-            "skip-upgrade-superchain",
-            _edit(vm.readFile(CONFIG), "skipOPCMVersionCheck = false", SKIP_UPGRADE_SUPERCHAIN)
-        );
+        string memory path =
+            _write("skip-upgrade-superchain", _edit(vm.readFile(CONFIG), TEMPLATE_NAME, SKIP_UPGRADE_SUPERCHAIN));
         OPCMUpgradeV1000SetupHarness harness = new OPCMUpgradeV1000SetupHarness();
         harness.setupForTest(path);
         assertTrue(harness.skipUpgradeSuperchain());
@@ -197,10 +178,8 @@ contract OPCMUpgradeV1000SetupValidationTest is Test {
     /// SuperchainConfig off the storage-write allowlist. simulate() fails on any write outside the allowlist, so it
     /// also shows that nothing writes to the SuperchainConfig.
     function test_skipUpgradeSuperchain_build_omits_upgradeSuperchain() public {
-        string memory path = _write(
-            "skip-upgrade-superchain-build",
-            _edit(vm.readFile(CONFIG), "skipOPCMVersionCheck = false", SKIP_UPGRADE_SUPERCHAIN)
-        );
+        string memory path =
+            _write("skip-upgrade-superchain-build", _edit(vm.readFile(CONFIG), TEMPLATE_NAME, SKIP_UPGRADE_SUPERCHAIN));
         address[] memory childSafes = new address[](1);
         childSafes[0] = FOUNDATION_UPGRADE_SAFE;
         OPCMUpgradeV1000 task = new OPCMUpgradeV1000();

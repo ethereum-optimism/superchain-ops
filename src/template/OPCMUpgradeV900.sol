@@ -54,10 +54,6 @@ contract OPCMUpgradeV900 is OPCMTaskBase {
 
     IOPContractsManagerV900 public opcm;
     IOPContractsManagerStandardValidator public standardValidator;
-    /// @notice Set by `skipOPCMVersionCheck = true` in the task config. Disables three OPCM gates, not
-    /// one: the 9.0.3 version pin, the empty dev-feature bitmap and `isPermittedUpgradeSequence`.
-    /// Only for dev OPCM builds; never set it on a governed chain.
-    bool public skipOPCMVersionCheck;
 
     // Game type constants (from GameTypes library in op-contracts v9.0.0).
     // SUPER_CANNON (4) is retired since v8: the OPCM does not accept a config for it.
@@ -237,19 +233,15 @@ contract OPCMUpgradeV900 is OPCMTaskBase {
         opcm = IOPContractsManagerV900(tomlContent.readAddress(".addresses.OPCM"));
         OPCM_TARGETS.push(address(opcm));
         require(address(opcm).code.length > 0, "OPCMUpgradeV900: OPCM has no code");
-        skipOPCMVersionCheck =
-            tomlContent.keyExists(".skipOPCMVersionCheck") && tomlContent.readBool(".skipOPCMVersionCheck");
-        if (!skipOPCMVersionCheck) {
-            require(opcm.version().eq("9.0.3"), "OPCMUpgradeV900: incorrect OPCM version");
-            require(opcm.devFeatureBitmap() == bytes32(0), "OPCMUpgradeV900: OPCM has dev features enabled");
-            for (uint256 i = 0; i < chains.length; i++) {
-                require(
-                    opcm.isPermittedUpgradeSequence(
-                        ISystemConfig(superchainAddrRegistry.getAddress("SystemConfigProxy", chains[i].chainId))
-                    ),
-                    "OPCMUpgradeV900: chain is not on the release preceding this OPCM"
-                );
-            }
+        require(opcm.version().eq("9.0.3"), "OPCMUpgradeV900: incorrect OPCM version");
+        require(opcm.devFeatureBitmap() == bytes32(0), "OPCMUpgradeV900: OPCM has dev features enabled");
+        for (uint256 i = 0; i < chains.length; i++) {
+            require(
+                opcm.isPermittedUpgradeSequence(
+                    ISystemConfig(superchainAddrRegistry.getAddress("SystemConfigProxy", chains[i].chainId))
+                ),
+                "OPCMUpgradeV900: chain is not on the release preceding this OPCM"
+            );
         }
         vm.label(address(opcm), "OPCM");
 

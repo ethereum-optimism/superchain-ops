@@ -41,7 +41,6 @@ contract OPCMUpgradeV800 is OPCMTaskBase {
 
     IOPContractsManagerV800 public opcm;
     IOPContractsManagerStandardValidator public standardValidator;
-    bool public skipOPCMVersionCheck;
 
     // Game type constants (from GameTypes library in op-contracts v8.0.0-rc.3).
     // SUPER_CANNON (4) is retired: the v8 OPCM does not accept a config for it and
@@ -175,11 +174,7 @@ contract OPCMUpgradeV800 is OPCMTaskBase {
         // OPCM from TOML; must be the op-contracts/v8.0.0 release (version 8.0.x).
         opcm = IOPContractsManagerV800(tomlContent.readAddress(".addresses.OPCM"));
         OPCM_TARGETS.push(address(opcm));
-        skipOPCMVersionCheck =
-            tomlContent.keyExists(".skipOPCMVersionCheck") && tomlContent.readBool(".skipOPCMVersionCheck");
-        if (!skipOPCMVersionCheck) {
-            require(opcm.version().startsWith("8.0."), "Incorrect OPCM major/minor version");
-        }
+        require(opcm.version().startsWith("8.0."), "Incorrect OPCM major/minor version");
         vm.label(address(opcm), "OPCM");
 
         // Fetch the validator directly from OPCM so it doesn't need to be configured in TOML

@@ -22,7 +22,6 @@ l2chains = [
 ]
 
 templateName = "OPCMMigrateV900"
-skipOPCMVersionCheck = false
 
 [opcmMigrate]
 # Placeholder: the chains' current SUPER_CANNON_KONA prestate, kona-client/v1.7.0-rc.2
