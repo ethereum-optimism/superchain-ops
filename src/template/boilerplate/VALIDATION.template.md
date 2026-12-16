@@ -49,4 +49,4 @@ Compare the whole value of each hash, not only its first and last characters.
 
 > [!IMPORTANT]
 >
-> If any of these values does not match, do not sign. Reject the transaction on your ledger and report it.
+> If any of these values does not match, do not sign. Reject the transaction on your ledger and report it to the security on-call.
