@@ -49,7 +49,7 @@ library MultisigTaskPrinter {
     function printDeveloperAttentionPreamble() internal pure {
         printTitle("ATTENTION TASK DEVELOPERS");
         console.log("To properly document the task state changes, please follow these steps:");
-        console.log("1. Copy and paste the state changes printed below into the VALIDATION.md file.");
+        console.log("1. Copy and paste the state changes printed below into the REVIEWERS.md file.");
         console.log(
             "2. For each task, write a thorough 'Detail' and 'Summary' section explaining the state change, providing links where appropriate."
         );

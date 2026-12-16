@@ -114,9 +114,9 @@ create_task() {
 
     echo -e "l2chains = [] # e.g. [{name = \"OP Mainnet\", chainId = 10}]\ntemplateName = \"${template%.sol}\"" >"${config_path}"
     
-    # Don't write the readme and validation files for test or rehearsal tasks. 
+    # Don't write the readme, validation and reviewers files for test or rehearsal tasks.
     if [[ "$is_regular_task" == "true" ]]; then
-        echo "Creating readme and validation files"
+        echo "Creating readme, validation and reviewers files"
         # copy the readme template to readme_path
         readme_path="$task_path/README.md"
         cp "template/boilerplate/README.template.md" "$readme_path"
@@ -132,6 +132,10 @@ create_task() {
         # copy the validation template to validation_path
         validation_path="$task_path/VALIDATION.md"
         cp "template/boilerplate/VALIDATION.template.md" "$validation_path"
+
+        # copy the reviewers template to reviewers_path
+        reviewers_path="$task_path/REVIEWERS.md"
+        cp "template/boilerplate/REVIEWERS.template.md" "$reviewers_path"
     fi
 
     # Make .env file with TENDERLY_GAS set to 10000000

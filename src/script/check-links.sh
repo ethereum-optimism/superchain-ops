@@ -18,7 +18,7 @@ convert_to_raw_github_url() {
   fi
 }
 
-find "$1" -name "VALIDATION.md" -type f | while read -r file; do
+find "$1" \( -name "VALIDATION.md" -o -name "REVIEWERS.md" \) -type f | while read -r file; do
   echo "Processing: $file"
   echo "================="
   
