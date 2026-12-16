@@ -23,7 +23,7 @@ Optional: the inputs, the calldata and the state changes of the task are documen
 
 ## Expected Domain and Message Hashes
 
-First, we need to validate the domain and message hashes. These values should match both the values on your ledger and
+Validate the domain and message hashes. These values should match both the values on your ledger and
 the values printed to the terminal when you run the task.
 
 > [!CAUTION]

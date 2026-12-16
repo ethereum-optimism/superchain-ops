@@ -46,7 +46,7 @@ The resulting calldata:
 TODO: add calldata here
 ```
 
-# State Validations
+## State Validations
 
 For each contract listed in the state diff, please verify that no contracts or state changes shown in the Tenderly diff are missing from this document. Additionally, please verify that for each contract:
 
