@@ -101,8 +101,10 @@ write_tracker "$plan" 'reviewers = ["Casey", "Drew"]'
 check "removed reviewers field" "unknown field reviewers"
 write_tracker "$plan" 'realease = "op-contracts/v10.0.0"'
 check "misspelled optional field" "unknown field realease"
-write_tracker "$plan" 'release = "op-contracts/v10.0.0"' 'governance = "https://example.com"' 'waitingPeriod = "7 days"'
+write_tracker "$plan" 'release = "op-contracts/v10.0.0"' 'governance = "https://example.com"'
 check "optional fields"
+write_tracker "$plan" 'waitingPeriod = "7 days"'
+check "removed waitingPeriod field" "unknown field waitingPeriod"
 write_tracker "${plan/098-example/099-later}" "$plan"
 check "entries out of order" "Keep entries sorted by id"
 write_tracker "${plan/Alice/TODO}"

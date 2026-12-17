@@ -29,4 +29,3 @@ sep = 135
 # contingencyFor = ""      # task ID this one replaces if needed (they share a nonce)
 # release = ""             # e.g. "op-contracts/v10.0.0"
 # governance = ""          # link to the governance proposal
-# waitingPeriod = ""       # timelock before execution, if any

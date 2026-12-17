@@ -24,8 +24,7 @@ validate_plans() {
             (try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d")) catch null) == .;
 
         def known_keys: ["id", "summary", "templateName", "chainIds", "safes", "signingWindow", "targetExecution",
-            "author", "facilitator", "backupFacilitator", "after", "contingencyFor", "release", "governance",
-            "waitingPeriod"];
+            "author", "facilitator", "backupFacilitator", "after", "contingencyFor", "release", "governance"];
         def name: gsub("^\\s+|\\s+$"; "") | ascii_downcase;
 
         def plan:
