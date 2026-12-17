@@ -9,7 +9,7 @@
 eth = 97
 sep = 135
 
-# Template: copy this block below the last entry, uncomment it and fill it in.
+# Template: copy this block, insert it in id order, uncomment it and fill it in.
 #
 # [[task]]
 # id = ""                  # task folder path under src/tasks, e.g. "eth/098-my-task"
