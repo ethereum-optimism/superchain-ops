@@ -22,9 +22,11 @@ validate_plans() {
         # Round-trip dates to catch values like February 30.
         def date: type == "string" and
             (try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d")) catch null) == .;
+        def url: type == "string" and test("^https://\\S+\\z");
 
         def known_keys: ["id", "summary", "templateName", "chainIds", "safes", "signingWindow", "targetExecution",
-            "author", "facilitator", "backupFacilitator", "after", "contingencyFor", "release", "governance"];
+            "author", "facilitator", "backupFacilitator", "after", "contingencyFor", "release",
+            "governanceProposal", "governanceVote"];
         def name: gsub("^\\s+|\\s+$"; "") | ascii_downcase;
 
         def plan:
@@ -50,7 +52,9 @@ validate_plans() {
             | check(.after == null or ((.after | type) == "array" and all(.after[]; task_id));
                     "\($id): after must be an array of task IDs")
             | check(.contingencyFor == null or (.contingencyFor | task_id);
-                    "\($id): contingencyFor must be a task ID");
+                    "\($id): contingencyFor must be a task ID")
+            | reduce ("governanceProposal", "governanceVote") as $field (.;
+                check(.[$field] == null or (.[$field] | url); "\($id): \($field) must be an https URL"));
 
         check((.cutoff | type) == "object"; "Expected a [cutoff] table")
         | check((keys - ["cutoff", "task"]) == []; "Only [cutoff] and [[task]] are supported")

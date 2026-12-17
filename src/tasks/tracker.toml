@@ -28,4 +28,5 @@ sep = 135
 # after = []               # task IDs that must execute first, e.g. ["eth/097-..."]
 # contingencyFor = ""      # task ID this one replaces if needed (they share a nonce)
 # release = ""             # e.g. "op-contracts/v10.0.0"
-# governance = ""          # link to the governance proposal
+# governanceProposal = ""  # https link to the governance proposal
+# governanceVote = ""      # https link to the governance vote, once it is live

@@ -101,8 +101,13 @@ write_tracker "$plan" 'reviewers = ["Casey", "Drew"]'
 check "removed reviewers field" "unknown field reviewers"
 write_tracker "$plan" 'realease = "op-contracts/v10.0.0"'
 check "misspelled optional field" "unknown field realease"
-write_tracker "$plan" 'release = "op-contracts/v10.0.0"' 'governance = "https://example.com"'
+write_tracker "$plan" 'release = "op-contracts/v10.0.0"' 'governanceProposal = "https://gov.optimism.io/t/1"' \
+    'governanceVote = "https://vote.optimism.io/proposals/1"'
 check "optional fields"
+write_tracker "$plan" 'governanceVote = "vote.optimism.io/proposals/1"'
+check "governance link without https" "governanceVote must be an https URL"
+write_tracker "$plan" 'governance = "https://example.com"'
+check "removed governance field" "unknown field governance"
 write_tracker "$plan" 'waitingPeriod = "7 days"'
 check "removed waitingPeriod field" "unknown field waitingPeriod"
 write_tracker "${plan/098-example/099-later}" "$plan"

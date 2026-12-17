@@ -34,7 +34,8 @@ backupFacilitator = "Casey"
 - Name a `backupFacilitator` who is not the `facilitator`. Never list individual signers. Reviewers are not listed:
   they are the reviewers of the task PR.
 - When applicable, add `after` (an array of prerequisite task IDs), `contingencyFor` (a task ID),
-  `release` or `governance`. Omit unused fields. Keep status in the task README.
+  `release`, `governanceProposal` or `governanceVote` (https links; add the vote once it is live).
+  Omit unused fields. Keep status in the task README.
 
 Run `just check-tracker` from `src/` before submitting the plan and again after configuring the task.
 CI runs the same check. A plan can exist on its own. Once the folder exists, the checker requires
