@@ -4,7 +4,47 @@ This guide walks through the process of creating new tasks using existing templa
 
 ## Quick Start
 
-To scaffold a new task using an existing template:
+### Plan the task
+
+Add a `[[task]]` entry to [src/tasks/tracker.toml](../src/tasks/tracker.toml) in its own PR.
+Only `eth` and `sep` tasks need a plan; `sep-devnets` tasks don't. Get the plan approved and
+merged before opening the task PR. Reviewers check this sequence manually.
+
+Choose the next number for the network after checking both the tracker and `ls src/tasks/<network>`.
+A plan reserves its number even before the folder exists. Keep entries sorted by `id`.
+
+For example, a plan for a hypothetical upgrade might look like this.
+
+```toml
+[[task]]
+id = "eth/098-example-upgrade"
+summary = "Upgrade OP Mainnet and Unichain"
+templateName = "OPCMUpgradeV1000"
+chainIds = [10, 130]
+safes = ["FoundationUpgradeSafe", "SecurityCouncil"]
+signingWindow = { start = "2027-01-11", end = "2027-01-13" }
+targetExecution = "2027-01-15"
+author = "Alice"
+facilitator = "Bob"
+backupFacilitator = "Casey"
+```
+
+- Use the exact folder path relative to `src/tasks/` as the `id`. Leave the historical cutoffs fixed.
+- List chain IDs in the same order as `config.toml`'s `l2chains`. Omit `chainIds` for tasks without L2 chains.
+- Quote dates as `"YYYY-MM-DD"`. `targetExecution` must be on or after `signingWindow.end`.
+- Name a `backupFacilitator` who is not the `facilitator`. Never list individual signers. Reviewers are not listed:
+  they are the reviewers of the task PR.
+- When applicable, add `after` (an array of prerequisite task IDs), `contingencyFor` (a task ID),
+  `release`, `governanceProposal` or `governanceVote` (https links; add the vote once it is live).
+  Omit unused fields. Keep status in the task README.
+
+Run `just check-tracker` from `src/` before submitting the plan and again after configuring the task.
+CI runs the same check. A plan can exist on its own. Once the folder exists, the checker requires
+`config.toml` and compares its template and ordered chain IDs with the plan.
+
+### Scaffold the task
+
+Use the planned folder name and template when prompted.
 
 ```bash
 cd src/
@@ -12,6 +52,10 @@ just new task
 ```
 
 Follow the prompts from the justfile to create a new task directory with pre-populated README.md and config.toml files.
+
+`just new task` refuses a name that sorts before the newest folder. If a later number already has a
+folder, create the planned folder by hand: add a `config.toml` with `templateName` and `l2chains`, and
+copy `README.template.md` and `VALIDATION.template.md` from `src/template/boilerplate/`.
 
 ## Directory Structure
 
@@ -27,7 +71,7 @@ src/tasks/
 ### Task Naming Convention
 
 Tasks MUST follow ascending lexicographical order using the format: `[network]/[###]-[descriptive-name]`.
-To view the current lexicographical ordering of tasks within a network, run: `just task ls`. 
+To view the current lexicographical ordering of tasks within a network, run: `ls src/tasks/<network>`.
 This will list all tasks for the specified network in order.
 
 Format:
