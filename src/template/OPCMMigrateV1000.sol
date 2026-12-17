@@ -52,7 +52,6 @@ contract OPCMMigrateV1000 is OPCMTaskBase {
 
     IOPContractsManagerV1000 public opcm;
     IOPContractsManagerStandardValidatorV1000 public standardValidator;
-    bool public skipOPCMVersionCheck;
 
     /// @notice Each chain's pre-migration contracts, in `l2chains` order. migrate() re-points the
     /// portal and SystemConfig getters these come from, so they are read during setup.
@@ -135,22 +134,14 @@ contract OPCMMigrateV1000 is OPCMTaskBase {
         opcm = IOPContractsManagerV1000(tomlContent.readAddress(".addresses.OPCM"));
         require(address(opcm).code.length > 0, "OPCMMigrateV1000: OPCM has no code");
         OPCM_TARGETS.push(address(opcm));
-        skipOPCMVersionCheck =
-            tomlContent.keyExists(".skipOPCMVersionCheck") && tomlContent.readBool(".skipOPCMVersionCheck");
-        require(
-            !skipOPCMVersionCheck || block.chainid != 1,
-            "OPCMMigrateV1000: skipOPCMVersionCheck is not allowed on mainnet"
-        );
-        if (!skipOPCMVersionCheck) {
-            require(opcm.version().startsWith("10."), "OPCMMigrateV1000: incorrect OPCM major version");
-            require(opcm.devFeatureBitmap() == bytes32(0), "OPCMMigrateV1000: OPCM has dev features enabled");
-            for (uint256 i = 0; i < chains.length; i++) {
-                address sysCfg = superchainAddrRegistry.getAddress("SystemConfigProxy", chains[i].chainId);
-                require(
-                    ISystemConfigV1000(sysCfg).lastUsedOPCM() == address(opcm),
-                    "OPCMMigrateV1000: OPCM must be the one that upgraded every chain"
-                );
-            }
+        require(opcm.version().startsWith("10."), "OPCMMigrateV1000: incorrect OPCM major version");
+        require(opcm.devFeatureBitmap() == bytes32(0), "OPCMMigrateV1000: OPCM has dev features enabled");
+        for (uint256 i = 0; i < chains.length; i++) {
+            address sysCfg = superchainAddrRegistry.getAddress("SystemConfigProxy", chains[i].chainId);
+            require(
+                ISystemConfigV1000(sysCfg).lastUsedOPCM() == address(opcm),
+                "OPCMMigrateV1000: OPCM must be the one that upgraded every chain"
+            );
         }
         vm.label(address(opcm), "OPCM");
 

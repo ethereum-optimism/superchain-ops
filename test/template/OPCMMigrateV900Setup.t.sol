@@ -187,20 +187,11 @@ contract OPCMMigrateV900SetupValidationTest is Test {
 
     /// @dev The version gate accepts any 9.x OPCM.
     function test_accepts_newer_v9_minor_opcm() public {
-        string memory path = _writeConfigWithMockOPCM("v910-opcm", "9.1.0", false);
+        string memory path = _writeConfigWithMockOPCM("v910-opcm", "9.1.0");
         OPCMMigrateV900SetupHarness harness = new OPCMMigrateV900SetupHarness();
         harness.setupForTest(path);
         MultisigTaskTestHelper.removeFile(path);
         assertEq(harness.opcm().version(), "9.1.0");
-    }
-
-    function test_skip_version_check_accepts_non_v9_opcm() public {
-        string memory path = _writeConfigWithMockOPCM("skip-version-check", "8.0.1", true);
-        OPCMMigrateV900SetupHarness harness = new OPCMMigrateV900SetupHarness();
-        harness.setupForTest(path);
-        MultisigTaskTestHelper.removeFile(path);
-        assertTrue(harness.skipOPCMVersionCheck());
-        assertEq(harness.opcm().version(), "8.0.1");
     }
 
     /// @notice Writes the example config with `from` replaced by `to`, then expects setup to revert with `reason`.
@@ -222,17 +213,10 @@ contract OPCMMigrateV900SetupValidationTest is Test {
     }
 
     /// @notice Writes the example config with its OPCM replaced by a mock reporting `version`.
-    function _writeConfigWithMockOPCM(string memory name, string memory version, bool skipVersionCheck)
-        internal
-        returns (string memory)
-    {
+    function _writeConfigWithMockOPCM(string memory name, string memory version) internal returns (string memory) {
         MockOPCMV900 mock = new MockOPCMV900(version);
         string memory opcm = string.concat('OPCM = "', vm.toString(address(mock)), '"');
-        string memory config = _edit(vm.readFile(CONFIG), EXAMPLE_OPCM, opcm);
-        if (skipVersionCheck) {
-            config = _edit(config, "skipOPCMVersionCheck = false", "skipOPCMVersionCheck = true");
-        }
-        return _write(name, config);
+        return _write(name, _edit(vm.readFile(CONFIG), EXAMPLE_OPCM, opcm));
     }
 
     /// @notice Returns `config` with `from` replaced by `to`, failing if `from` is not found.

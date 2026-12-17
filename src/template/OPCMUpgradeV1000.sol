@@ -63,10 +63,6 @@ contract OPCMUpgradeV1000 is OPCMTaskBase {
 
     IOPContractsManagerV1000 public opcm;
     IOPContractsManagerStandardValidator public standardValidator;
-    /// @notice Set by `skipOPCMVersionCheck = true` in the task config. Skips the template's OPCM
-    /// pre-checks (10.0.0 version pin, empty dev-feature bitmap, `isPermittedUpgradeSequence`); the
-    /// OPCM still enforces the upgrade sequence on-chain. Only for dev OPCM builds; refused on mainnet.
-    bool public skipOPCMVersionCheck;
     /// @notice Set by `skipUpgradeSuperchain = true` in the task config. `_build` then omits
     /// `OPCM.upgradeSuperchain`, which calls the SuperchainConfig's ProxyAdmin even when nothing changes, so
     /// the executing Safe would have to own that ProxyAdmin. For chains on a shared SuperchainConfig that
@@ -463,24 +459,16 @@ contract OPCMUpgradeV1000 is OPCMTaskBase {
         opcm = IOPContractsManagerV1000(tomlContent.readAddress(".addresses.OPCM"));
         OPCM_TARGETS.push(address(opcm));
         require(address(opcm).code.length > 0, "OPCMUpgradeV1000: OPCM has no code");
-        skipOPCMVersionCheck =
-            tomlContent.keyExists(".skipOPCMVersionCheck") && tomlContent.readBool(".skipOPCMVersionCheck");
-        require(
-            !skipOPCMVersionCheck || block.chainid != 1,
-            "OPCMUpgradeV1000: skipOPCMVersionCheck is not allowed on mainnet"
-        );
-        if (!skipOPCMVersionCheck) {
-            require(opcm.version().eq("10.0.0"), "OPCMUpgradeV1000: incorrect OPCM version");
-            require(opcm.devFeatureBitmap() == bytes32(0), "OPCMUpgradeV1000: OPCM has dev features enabled");
-            // v10 permits upgrading a v9 chain and re-running the same OPCM on a v10 chain.
-            for (uint256 i = 0; i < chains.length; i++) {
-                require(
-                    opcm.isPermittedUpgradeSequence(
-                        ISystemConfig(superchainAddrRegistry.getAddress("SystemConfigProxy", chains[i].chainId))
-                    ),
-                    "OPCMUpgradeV1000: OPCM does not permit upgrading this chain"
-                );
-            }
+        require(opcm.version().eq("10.0.0"), "OPCMUpgradeV1000: incorrect OPCM version");
+        require(opcm.devFeatureBitmap() == bytes32(0), "OPCMUpgradeV1000: OPCM has dev features enabled");
+        // v10 permits upgrading a v9 chain and re-running the same OPCM on a v10 chain.
+        for (uint256 i = 0; i < chains.length; i++) {
+            require(
+                opcm.isPermittedUpgradeSequence(
+                    ISystemConfig(superchainAddrRegistry.getAddress("SystemConfigProxy", chains[i].chainId))
+                ),
+                "OPCMUpgradeV1000: OPCM does not permit upgrading this chain"
+            );
         }
         vm.label(address(opcm), "OPCM");
 

@@ -41,7 +41,6 @@ contract OPCMMigrateV900 is OPCMTaskBase {
 
     IOPContractsManagerV900 public opcm;
     IOPContractsManagerStandardValidatorV900 public standardValidator;
-    bool public skipOPCMVersionCheck;
 
     /// @notice Each chain's pre-migration contracts, in `l2chains` order. migrate() re-points the
     /// portal and SystemConfig getters these come from, so they are read during setup.
@@ -115,11 +114,7 @@ contract OPCMMigrateV900 is OPCMTaskBase {
         opcm = IOPContractsManagerV900(tomlContent.readAddress(".addresses.OPCM"));
         require(address(opcm).code.length > 0, "OPCMMigrateV900: OPCM has no code");
         OPCM_TARGETS.push(address(opcm));
-        skipOPCMVersionCheck =
-            tomlContent.keyExists(".skipOPCMVersionCheck") && tomlContent.readBool(".skipOPCMVersionCheck");
-        if (!skipOPCMVersionCheck) {
-            require(opcm.version().startsWith("9."), "OPCMMigrateV900: incorrect OPCM major version");
-        }
+        require(opcm.version().startsWith("9."), "OPCMMigrateV900: incorrect OPCM major version");
         vm.label(address(opcm), "OPCM");
 
         // Fetch the validator directly from OPCM so it doesn't need to be configured in TOML.
