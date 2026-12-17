@@ -50,7 +50,7 @@ signing.
 
 Tasks are named in ascending lexicographical order using the format
 `[network]/[###]-[descriptive-name]` (for example `eth/001-first-task`). Run
-`just task ls` from `src/` to see the current ordering for a network.
+`ls src/tasks/<network>` to see the current ordering for a network.
 
 ## Non-negotiable safety constraints
 

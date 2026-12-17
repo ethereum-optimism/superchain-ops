@@ -10,8 +10,8 @@ Add a `[[task]]` entry to [src/tasks/tracker.toml](../src/tasks/tracker.toml) in
 Only `eth` and `sep` tasks need a plan; `sep-devnets` tasks don't. Get the plan approved and
 merged before opening the task PR. Reviewers check this sequence manually.
 
-Choose the next number for the network after checking both the tracker and `just task ls` from
-`src/`. A plan reserves its number even before the folder exists. Keep entries sorted by `id`.
+Choose the next number for the network after checking both the tracker and `ls src/tasks/<network>`.
+A plan reserves its number even before the folder exists. Keep entries sorted by `id`.
 
 For example, a plan for a hypothetical upgrade might look like this.
 
@@ -53,6 +53,10 @@ just new task
 
 Follow the prompts from the justfile to create a new task directory with pre-populated README.md and config.toml files.
 
+`just new task` refuses a name that sorts before the newest folder. If a later number already has a
+folder, create the planned folder by hand: add a `config.toml` with `templateName` and `l2chains`, and
+copy `README.template.md` and `VALIDATION.template.md` from `src/template/boilerplate/`.
+
 ## Directory Structure
 
 Tasks are organized by network in the following structure:
@@ -67,7 +71,7 @@ src/tasks/
 ### Task Naming Convention
 
 Tasks MUST follow ascending lexicographical order using the format: `[network]/[###]-[descriptive-name]`.
-To view the current lexicographical ordering of tasks within a network, run: `just task ls`. 
+To view the current lexicographical ordering of tasks within a network, run: `ls src/tasks/<network>`.
 This will list all tasks for the specified network in order.
 
 Format:
