@@ -29,7 +29,6 @@ l2chains = [
 ]
 
 templateName = "OPCMUpgradeV800"
-skipOPCMVersionCheck = false
 
 [[opcmUpgrades]]
 chainId = 420130015

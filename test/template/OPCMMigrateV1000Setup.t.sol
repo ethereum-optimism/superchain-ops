@@ -11,13 +11,6 @@ contract OPCMMigrateV1000SetupHarness is OPCMMigrateV1000 {
         superchainAddrRegistry = new SuperchainAddressRegistry(configPath);
         _templateSetup(configPath, address(0));
     }
-
-    /// @dev Discovers the Sepolia chains, then runs setup as if on L1 mainnet (chain ID 1).
-    function setupForTestAsMainnet(string memory configPath) external {
-        superchainAddrRegistry = new SuperchainAddressRegistry(configPath);
-        vm.chainId(1);
-        _templateSetup(configPath, address(0));
-    }
 }
 
 /// @notice Reports a configurable version, so setup can be tested against OPCM versions that are not deployed.
@@ -219,17 +212,6 @@ contract OPCMMigrateV1000SetupValidationTest is Test {
         );
     }
 
-    function test_rejects_skip_version_check_on_mainnet() public {
-        string memory path = _write(
-            "skip-version-check-mainnet",
-            _edit(vm.readFile(CONFIG), "skipOPCMVersionCheck = false", "skipOPCMVersionCheck = true")
-        );
-        OPCMMigrateV1000SetupHarness harness = new OPCMMigrateV1000SetupHarness();
-        vm.expectRevert(bytes("OPCMMigrateV1000: skipOPCMVersionCheck is not allowed on mainnet"));
-        harness.setupForTestAsMainnet(path);
-        MultisigTaskTestHelper.removeFile(path);
-    }
-
     /// @dev The v9 OPCM is a real contract on Sepolia, so the version gate is what rejects it.
     function test_rejects_non_v10_opcm() public {
         _assertSetupReverts(
@@ -252,35 +234,23 @@ contract OPCMMigrateV1000SetupValidationTest is Test {
         _expectSetupRevert(CONFIG, "OPCMMigrateV1000: OPCM must be the one that upgraded every chain");
     }
 
-    /// @dev Skipping the template's OPCM checks leaves the OPCM's own sequence gate, which requires every chain on v10.
+    /// @dev The template's own `lastUsedOPCM` check covers the same condition first, so both it and the OPCM's
+    /// sequence gate are stubbed to show that setup still refuses when the OPCM does not permit the migration.
     function test_rejects_chains_not_upgraded_with_opcm_release() public {
-        _assertSetupReverts(
-            "not-upgraded",
-            "skipOPCMVersionCheck = false",
-            "skipOPCMVersionCheck = true",
-            "OPCMMigrateV1000: chain must be upgraded with this OPCM's release before migrating"
-        );
+        _mockLastUsedOPCM(OPCM);
+        vm.mockCall(OPCM, abi.encodeWithSignature("isPermittedMigrateSequence(address)"), abi.encode(false));
+        _expectSetupRevert(CONFIG, "OPCMMigrateV1000: chain must be upgraded with this OPCM's release before migrating");
     }
 
     /// @dev The version gate accepts any 10.x OPCM that upgraded every chain.
     function test_accepts_newer_v10_minor_opcm() public {
         MockOPCMV1000 mock = new MockOPCMV1000("10.1.0");
         _mockLastUsedOPCM(address(mock));
-        string memory path = _writeConfigWithOPCM("v1010-opcm", address(mock), false);
+        string memory path = _writeConfigWithOPCM("v1010-opcm", address(mock));
         OPCMMigrateV1000SetupHarness harness = new OPCMMigrateV1000SetupHarness();
         harness.setupForTest(path);
         MultisigTaskTestHelper.removeFile(path);
         assertEq(harness.opcm().version(), "10.1.0");
-    }
-
-    function test_skip_version_check_accepts_non_v10_opcm() public {
-        MockOPCMV1000 mock = new MockOPCMV1000("9.0.3");
-        string memory path = _writeConfigWithOPCM("skip-version-check", address(mock), true);
-        OPCMMigrateV1000SetupHarness harness = new OPCMMigrateV1000SetupHarness();
-        harness.setupForTest(path);
-        MultisigTaskTestHelper.removeFile(path);
-        assertTrue(harness.skipOPCMVersionCheck());
-        assertEq(harness.opcm().version(), "9.0.3");
     }
 
     function _mockLastUsedOPCM(address opcm) internal {
@@ -291,16 +261,8 @@ contract OPCMMigrateV1000SetupValidationTest is Test {
     }
 
     /// @notice Writes the example config with its OPCM replaced by `opcm`.
-    function _writeConfigWithOPCM(string memory name, address opcm, bool skipVersionCheck)
-        internal
-        returns (string memory)
-    {
-        string memory config =
-            _edit(vm.readFile(CONFIG), EXAMPLE_OPCM, string.concat('OPCM = "', vm.toString(opcm), '"'));
-        if (skipVersionCheck) {
-            config = _edit(config, "skipOPCMVersionCheck = false", "skipOPCMVersionCheck = true");
-        }
-        return _write(name, config);
+    function _writeConfigWithOPCM(string memory name, address opcm) internal returns (string memory) {
+        return _write(name, _edit(vm.readFile(CONFIG), EXAMPLE_OPCM, string.concat('OPCM = "', vm.toString(opcm), '"')));
     }
 
     /// @notice Writes the example config with `from` replaced by `to`, then expects setup to revert with `reason`.
