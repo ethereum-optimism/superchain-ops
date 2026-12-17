@@ -11,7 +11,7 @@ cd src/
 just new task
 ```
 
-Follow the prompts from the justfile to create a new task directory with pre-populated README.md and config.toml files.
+Follow the prompts from the justfile to create a new task directory with pre-populated README.md, VALIDATION.md, REVIEWERS.md and config.toml files.
 
 ## Directory Structure
 
@@ -58,6 +58,37 @@ For tasks that are used for an unspecified reason in the future, such as pausing
 2. "CONTINGENCY TASK, SIGN AS NEEDED": Task that may be signed based on specific conditions, such as emergency rollback
 3. "EXECUTED": Task completed successfully on chain. Once executed, the README should be updated to contain a link to the execution of the transaction on chain. Example [here](https://github.com/ethereum-optimism/superchain-ops/pull/543/files).
 
+## Validation Files
+
+Every task has two validation files. Each one is written for a different role and contains only what that role needs.
+
+| File | Role | Purpose |
+|------|------|---------|
+| `VALIDATION.md` | Signers | Validate that the hashes they approve are the hashes the reviewers validated |
+| `REVIEWERS.md` | Reviewers | Validate the inputs, the calldata and the state changes of the task |
+
+The templates for both files are in [`src/template/boilerplate/`](../src/template/boilerplate/), and `just new task` copies them into your task directory.
+
+Some sections are copied from the output of the simulation and some are written by hand:
+
+| File | Section | How to fill it in |
+|------|---------|-------------------|
+| `VALIDATION.md` | Understanding the Task | Written by hand |
+| `VALIDATION.md` | Expected Domain and Message Hashes | Copied from the terminal, for each safe |
+| `VALIDATION.md` | Validating the Hashes | From the template, no changes needed |
+| `REVIEWERS.md` | Task Inputs | Written by hand, with a link to the source of each value |
+| `REVIEWERS.md` | Expected Domain and Message Hashes | Safe transaction hash copied from the terminal |
+| `REVIEWERS.md` | Understanding Task Calldata | Calldata copied from the terminal, explanation written by hand |
+| `REVIEWERS.md` | State Overrides | Written by hand |
+| `REVIEWERS.md` | Task State Changes | Copied from the terminal, meaning of each change written by hand |
+| `REVIEWERS.md` | Post-execution Checks | Written by hand |
+
+Please note:
+
+- The domain and message hashes are listed only in `VALIDATION.md`. The simulation reads them from this file and reverts if they do not match.
+- Keep `VALIDATION.md` short. Signers are not expected to validate the calldata or the state changes, so these belong in `REVIEWERS.md`.
+- Tasks created before this split have a single `VALIDATION.md` for both roles. They do not need to be changed.
+
 ## Before Submitting Your Task for Review
 
 Before opening a PR for your task, you **must** complete the following steps:
@@ -84,7 +115,7 @@ See [SINGLE.md](SINGLE.md) or [NESTED.md](NESTED.md) for detailed simulation ins
 After running the simulation, a Tenderly link will be printed to your terminal. You **must**:
 
 1. **Open the Tenderly link** and review the simulation in the Tenderly UI
-2. **Verify all state changes** match your expectations and the task's `VALIDATION.md`
+2. **Verify all state changes** match your expectations and the task's `REVIEWERS.md`
 3. **Understand every state diff** - you should be able to explain what each storage slot change means
 4. **Check for unexpected changes** - ensure no unintended side effects
 
@@ -97,6 +128,7 @@ Before opening your PR, confirm:
 - [ ] Simulation completes successfully (no reverts)
 - [ ] You have reviewed the Tenderly simulation and understand all state changes
 - [ ] `README.md` is complete with accurate task description
-- [ ] `VALIDATION.md` documents expected state changes with correct domain/message hashes
+- [ ] `VALIDATION.md` describes the task for signers with correct domain/message hashes
+- [ ] `REVIEWERS.md` documents the task inputs, calldata and expected state changes
 - [ ] Task status is set appropriately (usually "DRAFT, NOT READY TO SIGN" initially)
 - [ ] All TODOs in generated files have been addressed

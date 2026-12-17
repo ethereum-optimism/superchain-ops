@@ -26,12 +26,13 @@ signing.
   are reusable instances built on top of templates.
 - **Template** — reusable Solidity code that standardizes how a class of tasks is
   built and executed (for example `L2TaskBase`, `SimpleTaskBase`, `OPCMTaskBase`).
-- **Validation file** — every task ships a `VALIDATION.md` so signers can
+- **Validation files** — every task ships a `VALIDATION.md` so signers can
   independently verify they are approving the intended operation. When signing
   with a hardware wallet, signers see only cryptographic hashes, not
-  human-readable details; the validation file bridges that gap with the expected
-  domain/message hashes, a breakdown of the calls, and the expected state
-  changes.
+  human-readable details; `VALIDATION.md` bridges that gap with a short
+  description of the task and the expected domain/message hashes. Every task
+  also ships a `REVIEWERS.md` so reviewers can validate the task
+  inputs, a breakdown of the calls, and the expected state changes.
 - **Simulation** — operations are simulated against forked mainnet/testnet state
   (via Tenderly) before they are signed, so every state diff can be reviewed in
   advance.
@@ -56,7 +57,8 @@ Tasks are named in ascending lexicographical order using the format
 
 These apply to every governance task:
 
-- **Every task has a `config.toml`, a `README.md`, and a `VALIDATION.md`.**
+- **Every task has a `config.toml`, a `README.md`, a `VALIDATION.md`, and a
+  `REVIEWERS.md`.**
 - **Calldata must be independently verifiable** — no opaque blobs. A reviewer
   must be able to reconstruct exactly what the transaction does.
 - **Simulations must pass against forked state before signing.** Every state diff
@@ -65,8 +67,9 @@ These apply to every governance task:
 - **Every address reference must be verified** against the canonical
   [Superchain Registry](https://github.com/ethereum-optimism/superchain-registry).
 - **Timelock periods must be documented and respected** for upgrades.
-- **`VALIDATION.md` must be complete** with the correct domain and message hashes
-  and all expected state changes documented.
+- **`VALIDATION.md` must be complete** with the correct domain and message
+  hashes, and **`REVIEWERS.md` must be complete** with all expected
+  state changes documented.
 
 ## Authoring a task
 
@@ -77,10 +80,11 @@ These apply to every governance task:
    just new task
    ```
 
-   Follow the prompts to create a task directory with pre-populated `README.md`
-   and `config.toml`.
+   Follow the prompts to create a task directory with pre-populated `README.md`,
+   `VALIDATION.md`, `REVIEWERS.md` and `config.toml`.
 
-2. Fill in the task configuration and write a complete `VALIDATION.md`.
+2. Fill in the task configuration and write a complete `VALIDATION.md` and
+   `REVIEWERS.md`.
 
 3. Run a Tenderly simulation and review every state change before requesting
    review:
@@ -95,10 +99,10 @@ These apply to every governance task:
    just simulate-stack <network> <your-task-name>
    ```
 
-4. Open the Tenderly link, verify every state diff against your `VALIDATION.md`,
-   and confirm there are no unexpected changes. As the author you are
-   responsible for understanding the full impact; reviewers and signers rely on
-   your analysis.
+4. Open the Tenderly link, verify every state diff against your
+   `REVIEWERS.md`, and confirm there are no unexpected changes. As the
+   author you are responsible for understanding the full impact; reviewers and
+   signers rely on your analysis.
 
 See [`docs/NEW_TASK_GUIDE.md`](docs/NEW_TASK_GUIDE.md) for the full task
 lifecycle and the pre-submission checklist.
@@ -133,10 +137,12 @@ Reviewers should reproduce the author's work independently rather than trusting
 the description:
 
 1. Verify every address against the Superchain Registry.
-2. Re-run the simulation and confirm each state diff matches `VALIDATION.md`.
+2. Re-run the simulation and confirm each state diff matches
+   `REVIEWERS.md`.
 3. Independently verify the calldata — at least one reviewer must reconstruct it
    from first principles.
-4. Confirm `VALIDATION.md` is complete and the task status is set appropriately.
+4. Confirm `VALIDATION.md` and `REVIEWERS.md` are complete and the task
+   status is set appropriately.
 
 ## Agent tooling
 

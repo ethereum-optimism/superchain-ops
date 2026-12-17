@@ -2,18 +2,28 @@ TODO: Please address all TODOs in this file before submitting your task to be re
 
 # Validation
 
-This document can be used to validate the inputs and result of the execution of the upgrade transaction which you are
-signing.
+This document can be used by signers to validate the transaction which you are signing.
+
+The task has already been validated by its reviewers, using
+[REVIEWERS.md](./REVIEWERS.md). As a signer, you validate that the hashes you
+approve on your ledger are the hashes the reviewers validated.
 
 The steps are:
 
-1. [Expected Domain and Message Hashes](#expected-domain-and-message-hashes)
-2. [Understanding Task Calldata](#understanding-task-calldata)
-3. [Task State Changes](#task-state-changes)
+1. [Understanding the Task](#understanding-the-task)
+2. [Expected Domain and Message Hashes](#expected-domain-and-message-hashes)
+3. [Validating the Hashes](#validating-the-hashes)
+
+## Understanding the Task
+
+TODO: Describe in two or three sentences what the transaction does, on which chains and for which safes. A signer must be able to read this without opening any other file.
+
+Optional: the inputs, the calldata and the state changes of the task are documented in
+[REVIEWERS.md](./REVIEWERS.md). Signers are not expected to validate them.
 
 ## Expected Domain and Message Hashes
 
-First, we need to validate the domain and message hashes. These values should match both the values on your ledger and
+Validate the domain and message hashes. These values should match both the values on your ledger and
 the values printed to the terminal when you run the task.
 
 > [!CAUTION]
@@ -25,31 +35,18 @@ the values printed to the terminal when you run the task.
 > - Domain Hash:  `<TODO-enter-domain-hash>`
 > - Message Hash: `<TODO-enter-message-hash>`
 
-## Understanding Task Calldata
+## Validating the Hashes
 
-The command to encode the calldata is:
+Run the sign command for your safe from the task's [README.md](./README.md). Before approving on your ledger, please
+verify that for your safe:
 
-TODO: Explain with commands how to encode the calldata. You may not need to do this section if the upgrade isn't part of a governance proposal.
+- The domain hash and the message hash printed to the terminal match the hashes above.
+- The domain hash and the message hash shown on your ledger match the hashes above.
+- The domain hash and the message hash shown by op-txverify match the hashes above.
+- The domain hash and the message hash in the signing request match the hashes above.
 
-The resulting calldata:
-```
-TODO: add calldata here
-```
+Compare the whole value of each hash, not only its first and last characters.
 
-# State Validations
-
-For each contract listed in the state diff, please verify that no contracts or state changes shown in the Tenderly diff are missing from this document. Additionally, please verify that for each contract:
-
-- The following state changes (and none others) are made to that contract. This validates that no unexpected state
-  changes occur.
-- All addresses (in section headers and storage values) match the provided name, using the Etherscan and Superchain
-  Registry links provided. This validates the bytecode deployed at the addresses contains the correct logic.
-- All key values match the semantic meaning provided, which can be validated using the storage layout links provided.
-
-### State Overrides
-
-Note: The changes listed below do not include threshold, nonce and owner mapping overrides. These changes are listed and explained in the [<TODO NESTED OR SINGLE>-VALIDATION.md](../../../../../<TODO>) file.
-
-### Task State Changes
-
-TODO: You can copy the markdown state changes printed in the terminal and paste them here.
+> [!IMPORTANT]
+>
+> If any of these values does not match, do not sign. Reject the transaction on your ledger and report it to the security on-call.

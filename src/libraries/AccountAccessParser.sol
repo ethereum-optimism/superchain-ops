@@ -413,13 +413,13 @@ library AccountAccessParser {
     function printCopyHelper(string memory _text) internal view noGasMetering {
         string memory line = unicode"━━━━━";
         // forgefmt: disable-start
-        string memory helper = string.concat(line, " Attention: Copy content ", _text, " this line into the VALIDATION.md file. ", line);
+        string memory helper = string.concat(line, " Attention: Copy content ", _text, " this line into the REVIEWERS.md file. ", line);
         // forgefmt: disable-end
         console.log(helper.yellow().bold());
     }
 
     /// @notice Prints the decoded state diffs to the console in markdown format.
-    /// This markdown is intended to be copied into the VALIDATION.md file.
+    /// This markdown is intended to be copied into the REVIEWERS.md file.
     function printMarkdown(DecodedStateDiff[] memory _stateDiffs, address _parentMultisig, bytes32 _txHash)
         internal
         view
@@ -1012,7 +1012,7 @@ library AccountAccessParser {
     /// During local simulation, we call `approveHash` for each multisig owner.
     /// In some GnosisSafe versions, the `approveHash` mapping resets to zero during execution.
     /// These state changes are normal in simulation but uncommon in production, where signers typically provide signatures directly.
-    /// This function prints more information for the task developer to understand the state changes when writing each task's VALIDATION.md file.
+    /// This function prints more information for the task developer to understand the state changes when writing each task's REVIEWERS.md file.
     function printApproveHashInfo(address _parentMultisig, bytes32 _hash, bytes32 _slot) internal view {
         address[] memory owners = IGnosisSafe(_parentMultisig).getOwners();
         bytes32[] memory hashSlots = calculateApproveHashSlots(owners, _hash);
@@ -1024,7 +1024,7 @@ library AccountAccessParser {
                     vm.toString(_parentMultisig)
                 );
                 console.log(
-                    "\n**<TODO: Consider removing this write from state changes in the VALIDATION.md file (Note: please ask internally if you are unsure).>**\n"
+                    "\n**<TODO: Consider removing this write from state changes in the REVIEWERS.md file (Note: please ask internally if you are unsure).>**\n"
                 );
                 break;
             }
