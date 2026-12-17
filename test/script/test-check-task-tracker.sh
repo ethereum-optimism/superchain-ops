@@ -73,13 +73,27 @@ write_tracker "$plan" 'after = "eth/097-legacy"'
 check "invalid dependency list" "after must be an array"
 write_tracker "$plan" 'contingencyFor = "097-legacy"'
 check "invalid contingency ID" "contingencyFor must be a task ID"
+write_tracker "$plan" 'after = ["eth/098-example"]'
+check "dependency on itself" "eth/098-example: after must not reference itself"
+write_tracker "$plan" 'after = ["eth/096-missing"]'
+check "dependency on an unknown task" "eth/098-example: after references unknown task eth/096-missing"
+write_tracker "$plan" 'contingencyFor = "sep/136-missing"'
+check "contingency for an unknown task" "contingencyFor references unknown task sep/136-missing"
+write_tracker "$plan" "${plan/098-example/099-later}" 'after = ["eth/098-example"]'
+check "dependency on another plan"
+write_tracker "${plan/098-example/050-old}"
+check "plan at or below the cutoff" "eth/050-old: number must be above the eth cutoff (97)"
+write_tracker "$plan" 'release = 5'
+check "non-string release" "release must be a non-empty string"
+write_tracker "$plan" "${plan/eth\/098-example/BAD}"
+check "invalid id names its entry" 'Entry 2: expected an eth or sep task id like eth/098-my-task, got "BAD"'
 write_tracker "$plan" "$plan"
 check "duplicate plan" "Duplicate task id"
 write_tracker "$plan" "${plan/098-example/098-other}"
 check "duplicate planned number" "Conflicting task numbers"
 write_tracker "${plan/098-example/097-other}"
 check "collision with legacy folder" "Conflicting task numbers"
-write_tracker "$plan" "${plan/eth/sep}"
+write_tracker "${plan/098-example/136-example}" "${plan/eth\/098-example/sep/136-example}"
 check "same number on different networks"
 write_tracker "${plan/2028-02-29/2027-02-29}"
 check "invalid leap day" "signingWindow"
@@ -140,7 +154,7 @@ check "matching config"
 mkdir -p sep-devnets/000-first types/000-first
 check "other networks are not tracked"
 write_tracker "$plan" "${plan/eth\/098-example/sep-devnets/000-first}"
-check "plan for an untracked network" "Expected an eth or sep task id"
+check "plan for an untracked network" "Entry 2: expected an eth or sep task id"
 write_tracker 'sep-devnets = 0'
 check "cutoff for an untracked network" "Invalid network or cutoff for sep-devnets"
 mkdir -p sep/136-first

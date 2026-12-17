@@ -30,8 +30,9 @@ validate_plans() {
             "governanceProposal", "governanceVote"];
         def name: gsub("^\\s+|\\s+$"; "") | ascii_downcase;
 
-        def plan:
-            check(type == "object" and (.id | task_id); "Expected an eth or sep task id like eth/098-my-task")
+        def plan($n):
+            check(type == "object" and (.id | task_id);
+                  "Entry \($n): expected an eth or sep task id like eth/098-my-task, got \(.id? // . | tojson)")
             | .id as $id
             | check((keys - known_keys) == []; "\($id): unknown field \((keys - known_keys) | join(", "))")
             | reduce ("summary", "templateName", "author", "facilitator", "backupFacilitator") as $field (.;
@@ -54,13 +55,14 @@ validate_plans() {
                     "\($id): after must be an array of task IDs")
             | check(.contingencyFor == null or (.contingencyFor | task_id);
                     "\($id): contingencyFor must be a task ID")
+            | check(.release == null or (.release | filled); "\($id): release must be a non-empty string")
             | reduce ("governanceProposal", "governanceVote") as $field (.;
                 check(.[$field] == null or (.[$field] | url); "\($id): \($field) must be an https URL"));
 
         check((.cutoff | type) == "object"; "Expected a [cutoff] table")
         | check((keys - ["cutoff", "task"]) == []; "Only [cutoff] and [[task]] are supported")
         | check(.task == null or (.task | type) == "array"; "Use [[task]] for each plan")
-        | .task = (.task // [] | map(plan))
+        | .task = (.task // [] | to_entries | map(.key as $i | .value | plan($i + 1)))
         | reduce range(1; .task | length) as $i (.;
             check(.task[$i - 1].id <= .task[$i].id;
                   "Keep entries sorted by id: \(.task[$i].id) must come before \(.task[$i - 1].id)"))
@@ -84,6 +86,18 @@ check_folders() {
           ($ids | group_by(.)[] | select(length > 1) | error("Duplicate task id \(.[0])")),
           (($folders + $ids) | unique | group_by(prefix)[] | select(length > 1)
             | error("Conflicting task numbers: \(join(", "))")),
+          # A new plan must take a number above its network cutoff.
+          (.cutoff as $cutoff | ($ids - $folders)[] as $id
+            | ($id | split("/")) as [$net, $name]
+            | select(($name[:3] | tonumber) <= ($cutoff[$net] // -1))
+            | error("\($id): number must be above the \($net) cutoff (\($cutoff[$net]))")),
+          # References must name another plan or an existing task folder.
+          (.task[] | .id as $id
+            | ((.after // [])[] | {field: "after", ref: .}), (.contingencyFor // empty | {field: "contingencyFor", ref: .})
+            | if .ref == $id then error("\($id): \(.field) must not reference itself")
+              elif (.ref as $ref | ($ids + $folders) | index($ref)) == null
+              then error("\($id): \(.field) references unknown task \(.ref)")
+              else empty end),
           (($folders - $ids)[] as $folder
             | ($folder | split("/")) as [$net, $name]
             | select(($name[:3] | tonumber) > (.cutoff[$net] // -1))
