@@ -9,6 +9,8 @@ import {LibString} from "@solady/utils/LibString.sol";
 import {console} from "forge-std/console.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {Script} from "forge-std/Script.sol";
+import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
+import {GnosisSafeHashes} from "src/libraries/GnosisSafeHashes.sol";
 import {Solarray} from "lib/optimism/packages/contracts-bedrock/scripts/libraries/Solarray.sol";
 
 /// This script enables stacked simulations. Stacked simulations allow us to simulate a task
@@ -56,13 +58,57 @@ contract StackedSimulator is Script {
         _simulateStack(network, tasks[tasks.length - 1].name, new address[](0));
     }
 
+    /// @notice Review helper: simulates every non-terminal task for a network and, for each nested task in the
+    /// stack, simulates it once on every child safe of its root safe, all in a single forge process.
+    /// @dev Replaces running `simulate-stack <network> <task> <child-safe>` once per (task, child safe) pair. Every
+    /// fork read is fetched once and reused from memory, so N child-safe runs cost about one cold run.
+    /// Simulation only: refuses to run in stacked signing mode because it prints more than one data-to-sign.
+    function simulateStackAllChildSafes(string memory network) public {
+        TaskInfo[] memory tasks = getNonTerminalTasks(network);
+        if (tasks.length == 0) {
+            console.log("No non-terminal tasks found for network: %s", network);
+            return;
+        }
+        simulateStackAllChildSafes(network, tasks[tasks.length - 1].name);
+    }
+
+    /// @notice Same as `simulateStackAllChildSafes(string)` but stops at (and includes) `task`.
+    function simulateStackAllChildSafes(string memory network, string memory task) public {
+        require(
+            !Utils.isFeatureEnabled("STACKED_SIGNING_MODE"),
+            "StackedSimulator: simulateStackAllChildSafes is simulation-only and cannot be used for signing."
+        );
+        _simulateStackImpl(network, task, new address[](0), true);
+    }
+
     /// @notice Simulates a stack of tasks with a given network, task, and child safes. The child safes can be empty.
     function _simulateStack(string memory _network, string memory _task, address[] memory _targetTaskChildSafes)
         private
     {
+        _simulateStackImpl(_network, _task, _targetTaskChildSafes, false);
+    }
+
+    /// @notice Shared implementation.
+    /// Normal mode: executes each task once, on `_targetTaskChildSafes` for the last task and on the default child
+    /// safe for earlier tasks.
+    /// All-child-safes mode (`_allChildSafes`): simulates each task once per child-safe path, reverting the fork after
+    /// every run, then replays each task except the last on the default child safe, so later tasks see the same state
+    /// as in normal mode. The fork therefore ends in the state before the last task.
+    function _simulateStackImpl(
+        string memory _network,
+        string memory _task,
+        address[] memory _targetTaskChildSafes,
+        bool _allChildSafes
+    ) private {
         TaskManager taskManager = new TaskManager();
         TaskInfo[] memory tasks = getNonTerminalTasks(_network, _task);
         TaskConfig[] memory taskConfigs = new TaskConfig[](tasks.length);
+
+        // Print the execution order here so callers don't need a separate `listStack` forge process.
+        printStack(tasks, _network);
+
+        string memory summary;
+        uint256 failures;
 
         // Setting this env variable to true by default to reduce logging for stack simulations.
         // Use SIGNING_MODE_IN_PROGRESS=false to see print the full output.
@@ -80,12 +126,145 @@ contract StackedSimulator is Script {
                 vm.setEnv("SUPPRESS_PRINTING_DATA_TO_SIGN", isLastTask ? "false" : "true");
             }
 
-            if (isLastTask) {
+            if (_allChildSafes) {
+                (string memory taskSummary, uint256 taskFailures) =
+                    _simulateOnAllChildSafes(taskManager, taskConfigs[i], tasks[i].name);
+                summary = string.concat(summary, taskSummary);
+                failures += taskFailures;
+                // The per-child-safe runs above were reverted. Replay the task once only if later tasks build on it.
+                if (!isLastTask) taskManager.executeTask(taskConfigs[i], new address[](0));
+            } else if (isLastTask) {
                 taskManager.executeTask(taskConfigs[i], _targetTaskChildSafes);
             } else {
                 taskManager.executeTask(taskConfigs[i], new address[](0)); // Empty array because child safes are only used for the last task.
             }
         }
+
+        if (_allChildSafes) {
+            console.log("\n========== StackedSimulator: all-child-safes summary ==========");
+            console.log(summary);
+            require(failures == 0, "StackedSimulator: one or more child-safe simulations failed (see summary above).");
+        }
+    }
+
+    /// @notice Simulates `_config` once per child-safe path of its root safe, reverting the fork state after each
+    /// run so the runs are independent and the stack can then be advanced normally. Non-nested tasks run once on the
+    /// root safe. Returns a human-readable summary and the number of failed runs.
+    function _simulateOnAllChildSafes(TaskManager _taskManager, TaskConfig memory _config, string memory _taskName)
+        private
+        returns (string memory summary_, uint256 failures_)
+    {
+        // A non-nested task has a single run on the root safe: one empty child-safe path.
+        address[][] memory paths = _config.isNested ? getChildSafePaths(_config.rootSafe) : new address[][](1);
+
+        // A nested task must have at least one child-safe path; never report success without simulating anything.
+        if (paths.length == 0) {
+            return (
+                string.concat(
+                    "\n[FAIL] ",
+                    _taskName,
+                    " | no child safes found for nested root safe ",
+                    vm.toString(_config.rootSafe)
+                ),
+                1
+            );
+        }
+
+        for (uint256 j = 0; j < paths.length; j++) {
+            string memory label = string.concat(_taskName, " | ", _formatSafePath(paths[j], _config.rootSafe));
+            uint256 snapshot = vm.snapshotState();
+            try _taskManager.executeTask(_config, paths[j]) returns (
+                VmSafe.AccountAccess[] memory, bytes[] memory dataToSign_
+            ) {
+                summary_ = string.concat(summary_, "\n[PASS] ", label);
+                address leaf = paths[j].length > 0 ? paths[j][0] : _config.rootSafe;
+                bytes32 leafDomain = IGnosisSafe(leaf).domainSeparator();
+                for (uint256 k = 0; k < dataToSign_.length; k++) {
+                    (bytes32 domainHash, bytes32 messageHash) =
+                        GnosisSafeHashes.getDomainAndMessageHashFromEncodedTransactionData(dataToSign_[k]);
+                    summary_ = string.concat(
+                        summary_,
+                        "\n         domain: ",
+                        vm.toString(domainHash),
+                        "  message: ",
+                        vm.toString(messageHash),
+                        domainHash == leafDomain ? "  <- simulated safe" : ""
+                    );
+                }
+            } catch Error(string memory reason) {
+                failures_++;
+                summary_ = string.concat(summary_, "\n[FAIL] ", label, "\n         ", reason);
+            } catch (bytes memory) {
+                failures_++;
+                summary_ = string.concat(summary_, "\n[FAIL] ", label, "\n         (reverted without a reason)");
+            }
+            require(vm.revertToStateAndDelete(snapshot), "StackedSimulator: failed to revert child-safe snapshot.");
+        }
+    }
+
+    /// @notice Returns every child-safe path that can approve a transaction on `_rootSafe`, leaf first (the ordering
+    /// `TaskManager.executeTask` expects). See `_childSafePathsThrough` for how each owner of the root safe is handled.
+    function getChildSafePaths(address _rootSafe) public view returns (address[][] memory paths_) {
+        address[] memory owners = IGnosisSafe(_rootSafe).getOwners();
+        address[][][] memory pathsPerOwner = new address[][][](owners.length);
+        uint256 total;
+        for (uint256 i = 0; i < owners.length; i++) {
+            pathsPerOwner[i] = _childSafePathsThrough(owners[i]);
+            total += pathsPerOwner[i].length;
+        }
+        paths_ = new address[][](total);
+        uint256 idx;
+        for (uint256 i = 0; i < owners.length; i++) {
+            for (uint256 k = 0; k < pathsPerOwner[i].length; k++) {
+                paths_[idx++] = pathsPerOwner[i][k];
+            }
+        }
+    }
+
+    /// @notice Child-safe paths that reach the root safe through `_owner`, one of its owners:
+    /// - not a Safe (an EOA or an EIP-7702-delegated EOA): no path, because it signs the root safe directly;
+    /// - a Safe whose owners are all Safes (nested): one path `[depth-2 owner, _owner]` per owner;
+    /// - any other Safe (it has at least one EOA signer): the single path `[_owner]`.
+    /// Same rule as `TaskManager.isNestedSafe` (a Safe is nested when it has no EOA owner), except that only Safes count
+    /// as nested signers here: EIP-7702-delegated EOAs and non-Safe contracts are treated as EOAs.
+    function _childSafePathsThrough(address _owner) internal view returns (address[][] memory paths_) {
+        if (!_isSafe(_owner)) return new address[][](0);
+        address[] memory depth2Owners = IGnosisSafe(_owner).getOwners();
+        for (uint256 k = 0; k < depth2Owners.length; k++) {
+            if (!_isSafe(depth2Owners[k])) {
+                paths_ = new address[][](1);
+                paths_[0] = Solarray.addresses(_owner);
+                return paths_;
+            }
+        }
+        paths_ = new address[][](depth2Owners.length);
+        for (uint256 k = 0; k < depth2Owners.length; k++) {
+            paths_[k] = Solarray.addresses(depth2Owners[k], _owner);
+        }
+    }
+
+    /// @notice True if `_account` is a Safe: it has contract code that is not an EIP-7702 delegation designator
+    /// (`0xef0100 ++ address`, which belongs to an EOA signer), and `getOwners()` returns a non-empty owner list.
+    /// A contract that reverts on `getOwners()` is not a Safe. One that returns malformed data reverts the whole
+    /// simulation (a loud failure) instead of being skipped silently.
+    function _isSafe(address _account) internal view returns (bool) {
+        bytes memory code = _account.code;
+        if (code.length == 0) return false;
+        if (code.length == 23 && code[0] == 0xef && code[1] == 0x01 && code[2] == 0x00) return false;
+        try IGnosisSafe(_account).getOwners() returns (address[] memory owners) {
+            return owners.length > 0;
+        } catch {
+            return false;
+        }
+    }
+
+    function _formatSafePath(address[] memory _path, address _rootSafe) internal pure returns (string memory out_) {
+        if (_path.length == 0) return string.concat("root safe ", vm.toString(_rootSafe));
+        out_ = "child safes ";
+        for (uint256 i = 0; i < _path.length; i++) {
+            out_ = string.concat(out_, vm.toString(_path[i]), " -> ");
+        }
+        out_ = string.concat(out_, "root ", vm.toString(_rootSafe));
     }
 
     /// @notice Returns an ordered list of non-terminal tasks that must be executed for a given task.
