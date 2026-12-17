@@ -137,10 +137,15 @@ check "chain order mismatch" "chain IDs"
 printf '%s\n' 'templateName = "Example"' 'l2chains = [{chainId = 10}, {chainId = 130}]' > "$config"
 check "matching config"
 
-mkdir -p oeth/000-first
-check "new network starts at zero" "Missing tracker entry for oeth/000-first"
-write_tracker "$plan" "${plan/eth\/098-example/oeth/000-first}"
-cp "$config" oeth/000-first/config.toml
+mkdir -p sep-devnets/000-first types/000-first
+check "other networks are not tracked"
+write_tracker "$plan" "${plan/eth\/098-example/sep-devnets/000-first}"
+check "plan for an untracked network" "Expected an eth or sep task id"
+write_tracker 'sep-devnets = 0'
+check "cutoff for an untracked network" "Invalid network or cutoff for sep-devnets"
+mkdir -p sep/136-first
+write_tracker "$plan" "${plan/eth\/098-example/sep/136-first}"
+cp "$config" sep/136-first/config.toml
 check "multiple matching configs"
-echo 'templateName = "Other"' > oeth/000-first/config.toml
-check "mismatch in second config" "oeth/000-first: templateName"
+echo 'templateName = "Other"' > sep/136-first/config.toml
+check "mismatch in second config" "sep/136-first: templateName"

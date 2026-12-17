@@ -70,7 +70,7 @@ These apply to every governance task:
 
 ## Authoring a task
 
-1. Add a plan to `src/tasks/tracker.toml` using the
+1. For `eth` and `sep` tasks, add a plan to `src/tasks/tracker.toml` using the
    [example in the task guide](docs/NEW_TASK_GUIDE.md#plan-the-task).
    Use the task's folder path as its `id` (for example `eth/098-my-task`).
    Run `just check-tracker` from `src/`. Get the plan approved and merged in

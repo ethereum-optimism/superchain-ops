@@ -4,7 +4,7 @@
 # Run `just check-tracker` from src/ to validate plans and task configs.
 
 # Last task numbers before tracking began. Leave these fixed.
-# Networks without a cutoff require entries starting at 000.
+# Only eth and sep tasks are tracked. Other networks, such as sep-devnets, need no entries.
 [cutoff]
 eth = 97
 sep = 135

@@ -291,7 +291,7 @@ jobs:
       - run:
           name: check task names
           command: (cd src/script && ./check-task-names.sh)
-  # Check that every new task has a valid entry in src/tasks/tracker.toml that matches its config.toml.
+  # Check that every new eth and sep task has a valid entry in src/tasks/tracker.toml that matches its config.toml.
   check_task_tracker:
     docker:
       - image: <<pipeline.parameters.default_docker_image>>

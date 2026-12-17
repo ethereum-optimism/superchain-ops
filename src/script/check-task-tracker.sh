@@ -18,7 +18,8 @@ validate_plans() {
     jq -c '
         def check(ok; message): if ok then . else error(message) end;
         def filled: type == "string" and test("\\S") and (test("^\\s*TODO\\s*$"; "i") | not);
-        def task_id: type == "string" and test("^[a-z-]+/[0-9]{3}-[A-Za-z0-9._-]+\\z");
+        # Only eth and sep tasks are tracked.
+        def task_id: type == "string" and test("^(eth|sep)/[0-9]{3}-[A-Za-z0-9._-]+\\z");
         # Round-trip dates to catch values like February 30.
         def date: type == "string" and
             (try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d")) catch null) == .;
@@ -30,7 +31,7 @@ validate_plans() {
         def name: gsub("^\\s+|\\s+$"; "") | ascii_downcase;
 
         def plan:
-            check(type == "object" and (.id | task_id); "Expected a task id like eth/098-my-task")
+            check(type == "object" and (.id | task_id); "Expected an eth or sep task id like eth/098-my-task")
             | .id as $id
             | check((keys - known_keys) == []; "\($id): unknown field \((keys - known_keys) | join(", "))")
             | reduce ("summary", "templateName", "author", "facilitator", "backupFacilitator") as $field (.;
@@ -67,11 +68,13 @@ validate_plans() {
 }
 
 # Each plan reserves its network and number before the folder exists.
+# Only eth and sep are tracked: other networks, such as sep-devnets, are ignored.
 check_folders() {
     jq -r '
         def prefix: split("/") | .[0] + "/" + .[1][:3];
-        ($ARGS.positional | map(rtrimstr("/"))) as $paths
-        | ($paths | map(select(contains("/") | not)) - ["types"]) as $networks
+        def tracked: split("/")[0] | IN("eth", "sep");
+        ($ARGS.positional | map(rtrimstr("/") | select(tracked))) as $paths
+        | ($paths | map(select(contains("/") | not))) as $networks
         | ($paths | map(select(contains("/")))) as $folders
         | (.task | map(.id)) as $ids
         | (.cutoff | to_entries[]

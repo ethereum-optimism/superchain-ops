@@ -7,7 +7,8 @@ This guide walks through the process of creating new tasks using existing templa
 ### Plan the task
 
 Add a `[[task]]` entry to [src/tasks/tracker.toml](../src/tasks/tracker.toml) in its own PR.
-Get the plan approved and merged before opening the task PR. Reviewers check this sequence manually.
+Only `eth` and `sep` tasks need a plan; `sep-devnets` tasks don't. Get the plan approved and
+merged before opening the task PR. Reviewers check this sequence manually.
 
 Choose the next number for the network after checking both the tracker and `just task ls` from
 `src/`. A plan reserves its number even before the folder exists. Keep entries sorted by `id`.
