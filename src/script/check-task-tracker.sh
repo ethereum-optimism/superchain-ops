@@ -7,9 +7,10 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "${TASKS_DIR:-$script_dir/../tasks}"
 shopt -s nullglob
 
+# An optional second argument adds a hint to the parse error.
 read_toml() {
     yq -p toml -o json '.' "$1" || {
-        echo "Cannot parse $1. Quote dates as \"YYYY-MM-DD\"." >&2
+        echo "Cannot parse $1.${2:+ $2}" >&2
         exit 1
     }
 }
@@ -41,10 +42,14 @@ validate_plans() {
                     "\($id): backupFacilitator must differ from facilitator")
             | check((.safes | type) == "array" and (.safes | length) > 0 and all(.safes[]; filled);
                     "\($id): safes must list at least one Safe")
-            | check((.signingWindow | type) == "object" and ((.signingWindow | keys) - ["end", "start"]) == []
-                    and (.signingWindow.start | date) and (.signingWindow.end | date)
-                    and .signingWindow.start <= .signingWindow.end;
-                    "\($id): signingWindow needs only start and end, as YYYY-MM-DD dates with start <= end")
+            | check((.signingWindow | type) == "object";
+                    "\($id): signingWindow must be a table like { start = \"YYYY-MM-DD\", end = \"YYYY-MM-DD\" }")
+            | check(((.signingWindow | keys) - ["end", "start"]) == [];
+                    "\($id): signingWindow has unknown field \((.signingWindow | keys) - ["end", "start"] | join(", "))")
+            | check(.signingWindow.start | date; "\($id): signingWindow.start must be a YYYY-MM-DD date")
+            | check(.signingWindow.end | date; "\($id): signingWindow.end must be a YYYY-MM-DD date")
+            | check(.signingWindow.start <= .signingWindow.end;
+                    "\($id): signingWindow.start must be on or before signingWindow.end")
             | check(.targetExecution | date; "\($id): targetExecution must be a YYYY-MM-DD date")
             | check(.targetExecution >= .signingWindow.end;
                     "\($id): targetExecution must be on or after signingWindow.end")
@@ -79,10 +84,10 @@ check_folders() {
         | ($paths | map(select(contains("/") | not))) as $networks
         | ($paths | map(select(contains("/")))) as $folders
         | (.task | map(.id)) as $ids
-        | (.cutoff | to_entries[]
-            | select((.key as $net | $networks | index($net)) == null
-                     or (.value | type != "number" or floor != . or . < 0))
-            | error("Invalid network or cutoff for \(.key)")),
+        | (.cutoff | to_entries[] | select(.key as $net | $networks | index($net) | not)
+            | error("[cutoff] names \(.key), which is not a tracked network (eth or sep)")),
+          (.cutoff | to_entries[] | select(.value | type != "number" or floor != . or . < 0)
+            | error("[cutoff] \(.key) must be a whole number, got \(.value | tojson)")),
           ($ids | group_by(.)[] | select(length > 1) | error("Duplicate task id \(.[0])")),
           (($folders + $ids) | unique | group_by(prefix)[] | select(length > 1)
             | error("Conflicting task numbers: \(join(", "))")),
@@ -125,7 +130,7 @@ check_config() {
     ' >/dev/null
 }
 
-read_toml tracker.toml | validate_plans | check_folders |
+read_toml tracker.toml 'Quote dates as "YYYY-MM-DD".' | validate_plans | check_folders |
     while IFS=$'\t' read -r id plan; do
         check_config "$id" "$plan"
     done

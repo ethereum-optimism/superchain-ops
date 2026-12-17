@@ -58,13 +58,15 @@ check "legacy tasks at cutoff"
 printf '[cutoff]\nsep = 135\n' > tracker.toml
 check "missing network cutoff still checks folders" "Missing tracker entry for eth/097-legacy"
 write_tracker 'other = 1'
-check "unknown cutoff" "Invalid network or cutoff"
+check "unknown cutoff" "[cutoff] names other, which is not a tracked network (eth or sep)"
+printf "[cutoff]\neth = 97.5\nsep = 135\n" > tracker.toml
+check "fractional cutoff" "[cutoff] eth must be a whole number, got 97.5"
 write_tracker '[task]'
 check "wrong table type" 'Use [[task]]'
 write_tracker '[[tasks]]' 'id = "eth/098-example"'
 check "misspelled table" 'Only [cutoff] and [[task]]'
 write_tracker '[[task'
-check "invalid TOML" "Cannot parse tracker.toml"
+check "invalid TOML" "Cannot parse tracker.toml. Quote dates as"
 write_tracker "$plan"
 check "plan before folder exists"
 write_tracker "$plan" 'after = ["eth/097-legacy"]' 'contingencyFor = "eth/097-legacy"'
@@ -96,17 +98,21 @@ check "collision with legacy folder" "Conflicting task numbers"
 write_tracker "${plan/098-example/136-example}" "${plan/eth\/098-example/sep/136-example}"
 check "same number on different networks"
 write_tracker "${plan/2028-02-29/2027-02-29}"
-check "invalid leap day" "signingWindow"
+check "invalid leap day" "eth/098-example: signingWindow.start must be a YYYY-MM-DD date"
 write_tracker "${plan/2028-03-01/2028-02-28}"
-check "inverted window" "signingWindow"
+check "inverted window" "signingWindow.start must be on or before signingWindow.end"
+write_tracker "${plan/2028-03-01/2028-13-01}"
+check "invalid window end" "signingWindow.end must be a YYYY-MM-DD date"
 write_tracker "${plan/2028-03-02/2028-04-31}"
-check "invalid execution date" "targetExecution"
+check "invalid execution date" "targetExecution must be a YYYY-MM-DD date"
 write_tracker "${plan/2028-03-02/2028-02-29}"
 check "execution before the window ends" "targetExecution must be on or after"
 write_tracker "${plan/2028-03-02/2028-03-01}"
 check "execution on the last signing day"
-write_tracker "${plan/start = /begin = }"
-check "unknown signing window field" "signingWindow"
+write_tracker "${plan/end = /extra = \"x\", end = }"
+check "unknown signing window field" "signingWindow has unknown field extra"
+write_tracker "$(printf '%s\n' "$plan" | grep -v '^signingWindow')" 'signingWindow = "2028-02-29"'
+check "signing window not a table" "signingWindow must be a table"
 write_tracker "$(printf '%s\n' "$plan" | grep -v '^backupFacilitator')"
 check "missing backup facilitator" "backupFacilitator"
 write_tracker "${plan/Casey/ bob }"
@@ -156,7 +162,7 @@ check "other networks are not tracked"
 write_tracker "$plan" "${plan/eth\/098-example/sep-devnets/000-first}"
 check "plan for an untracked network" "Entry 2: expected an eth or sep task id"
 write_tracker 'sep-devnets = 0'
-check "cutoff for an untracked network" "Invalid network or cutoff for sep-devnets"
+check "cutoff for an untracked network" "[cutoff] names sep-devnets, which is not a tracked network"
 mkdir -p sep/136-first
 write_tracker "$plan" "${plan/eth\/098-example/sep/136-first}"
 cp "$config" sep/136-first/config.toml
