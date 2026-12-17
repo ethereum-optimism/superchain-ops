@@ -16,7 +16,8 @@ sep = 135
 # summary = ""             # what the task does, in one sentence
 # templateName = ""        # same as templateName in the task's config.toml
 # chainIds = []            # same chain IDs, in the same order, as l2chains in config.toml; omit if none
-# safes = []               # Safes that sign, e.g. ["FoundationUpgradeSafe", "SecurityCouncil"]
+# safes = []               # child Safes that sign: FoundationOperationsSafe, FoundationUpgradeSafe,
+#                          # SecurityCouncil, ChainGovernorSafe, the chain's own Safe or EOA
 # signingWindow = { start = "YYYY-MM-DD", end = "YYYY-MM-DD" }
 # targetExecution = "YYYY-MM-DD"
 # author = ""
