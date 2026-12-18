@@ -70,9 +70,13 @@ contract StackedSimulator is Script {
             vm.setEnv("SIGNING_MODE_IN_PROGRESS", "true");
         }
 
+        // Only the task being signed gets a bundle. The tasks stacked below it are simulated for their state changes only.
+        bool generateBundle = Utils.isFeatureEnabled("GENERATE_BUNDLE");
+
         for (uint256 i = 0; i < tasks.length; i++) {
             taskConfigs[i] = taskManager.parseConfig(tasks[i].path);
             bool isLastTask = i == tasks.length - 1;
+            if (generateBundle) vm.setEnv("GENERATE_BUNDLE", isLastTask ? "true" : "false");
             // eip712sign will sign the first occurrence of the data to sign in the terminal.
             // Because of this, we only want to print the data to sign for the last task (i.e. the task that is being signed).
             if (Utils.isFeatureEnabled("STACKED_SIGNING_MODE")) {

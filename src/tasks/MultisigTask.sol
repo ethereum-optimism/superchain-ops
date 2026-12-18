@@ -20,6 +20,7 @@ import {Action, TemplateConfig, TaskType, TaskPayload, SafeData} from "src/libra
 import {StateOverrideManager} from "src/tasks/StateOverrideManager.sol";
 import {Utils} from "src/libraries/Utils.sol";
 import {MultisigTaskPrinter} from "src/libraries/MultisigTaskPrinter.sol";
+import {TaskBundle} from "src/libraries/TaskBundle.sol";
 import {TaskManager} from "src/tasks/TaskManager.sol";
 import {Solarray} from "lib/optimism/packages/contracts-bedrock/scripts/libraries/Solarray.sol";
 
@@ -631,6 +632,9 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
 
         validate(accountAccesses, actions, payload);
         dataToSign_ = print(accountAccesses, _isSimulate, txHash, payload);
+        if (_isSimulate && Utils.isFeatureEnabled("GENERATE_BUNDLE")) {
+            _writeBundle(_taskConfigFilePath, payload, actions, accountAccesses, dataToSign_);
+        }
 
         // Sanity check that the root safe is a nested safe.
         if (payload.safes.length > 1) {
@@ -638,6 +642,94 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         }
 
         return (accountAccesses, actions, dataToSign_, rootSafe);
+    }
+
+    /// @notice Writes `bundle.json` next to the task's `config.toml`. See `TaskBundle` for the format.
+    /// @dev Only runs when `GENERATE_BUNDLE` is enabled. The task's own inputs are read from `config.toml`, everything
+    /// else comes from the simulation that just ran, so the file is only reproducible at a pinned `FORK_BLOCK_NUMBER`.
+    function _writeBundle(
+        string memory _taskConfigFilePath,
+        TaskPayload memory _payload,
+        Action[] memory _actions,
+        VmSafe.AccountAccess[] memory _accountAccesses,
+        bytes[] memory _dataToSign
+    ) private {
+        TaskBundle.BundleInput memory input = _bundleHeader(_taskConfigFilePath);
+        input.safes = _bundleSafes(_payload);
+        input.signers = _bundleSigners(_payload, _dataToSign);
+        input.actions = _actions;
+        (input.transfers, input.stateDiffs) = AccountAccessParser.decode(_accountAccesses, true);
+
+        string[] memory pathParts = vm.split(_taskConfigFilePath, "/");
+        string memory taskDir = vm.replace(_taskConfigFilePath, string.concat("/", pathParts[pathParts.length - 1]), "");
+        string memory bundlePath = string.concat(taskDir, "/bundle.json");
+        vm.writeJson(TaskBundle.render(input), bundlePath);
+        console.log("Bundle written to:", bundlePath);
+    }
+
+    /// @notice Task level fields of the bundle: where the task lives, its template and the pinned fork block.
+    function _bundleHeader(string memory _taskConfigFilePath)
+        private
+        view
+        returns (TaskBundle.BundleInput memory in_)
+    {
+        string[] memory pathParts = vm.split(_taskConfigFilePath, "/");
+        require(pathParts.length >= 3, "MultisigTask: unexpected task config path.");
+        in_.network = pathParts[pathParts.length - 3];
+        in_.taskName = pathParts[pathParts.length - 2];
+        string memory configToml = vm.readFile(_taskConfigFilePath);
+        in_.template = vm.parseTomlString(configToml, ".templateName");
+        in_.configHash = keccak256(bytes(configToml));
+        in_.chainId = block.chainid;
+        int256 forkBlock = vm.envOr("FORK_BLOCK_NUMBER", int256(-1));
+        in_.forkBlockNumber = forkBlock > 0 ? uint256(forkBlock) : 0;
+    }
+
+    /// @notice The safes of the task for the bundle. The bundle lists the root safe first, the payload lists it last.
+    function _bundleSafes(TaskPayload memory _payload) private view returns (TaskBundle.BundleSafe[] memory safes_) {
+        uint256 numSafes = _payload.safes.length;
+        safes_ = new TaskBundle.BundleSafe[](numSafes);
+        for (uint256 i; i < numSafes; i++) {
+            uint256 idx = numSafes - 1 - i;
+            safes_[i] = TaskBundle.BundleSafe({
+                safe: _payload.safes[idx],
+                nonce: _payload.originalNonces[idx],
+                multicall: _getMulticallAddress(_payload.safes[idx], _payload.safes),
+                callData: _payload.calldatas[idx],
+                txHash: getHash(
+                    _payload.calldatas[idx], _payload.safes[idx], 0, _payload.originalNonces[idx], _payload.safes
+                )
+            });
+        }
+    }
+
+    /// @notice The safes that sign directly: the root safe, or all contract owners of the root safe for a nested task.
+    /// The order matches `_collectAllSiblingDataToSign`, which produced `_dataToSign`.
+    function _bundleSigners(TaskPayload memory _payload, bytes[] memory _dataToSign)
+        private
+        view
+        returns (TaskBundle.BundleSigner[] memory signers_)
+    {
+        address[] memory signerSafes;
+        if (_payload.safes.length == 1) {
+            signerSafes = Solarray.addresses(_payload.safes[0]);
+        } else {
+            address[] memory rootOwners = IGnosisSafe(_payload.safes[_payload.safes.length - 1]).getOwners();
+            uint256 count;
+            for (uint256 i; i < rootOwners.length; i++) {
+                if (rootOwners[i].code.length > 0) count++;
+            }
+            signerSafes = new address[](count);
+            uint256 idx;
+            for (uint256 i; i < rootOwners.length; i++) {
+                if (rootOwners[i].code.length > 0) signerSafes[idx++] = rootOwners[i];
+            }
+        }
+        require(signerSafes.length == _dataToSign.length, "MultisigTask: signer count mismatch when writing bundle.");
+        signers_ = new TaskBundle.BundleSigner[](signerSafes.length);
+        for (uint256 i; i < signerSafes.length; i++) {
+            signers_[i] = TaskBundle.BundleSigner({safe: signerSafes[i], dataToSign: _dataToSign[i]});
+        }
     }
 
     /// @notice Using the tasks config.toml file, this function configures the task.
