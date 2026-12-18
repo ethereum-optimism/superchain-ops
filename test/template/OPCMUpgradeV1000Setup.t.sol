@@ -158,6 +158,12 @@ contract OPCMUpgradeV1000SetupValidationTest is Test {
         _expectSetupRevert(CONFIG, "OPCMUpgradeV1000: OPCM has dev features enabled");
     }
 
+    /// @dev The OPCM decides which chains it may upgrade: setup stops when it refuses one of the task's chains.
+    function test_rejects_chain_the_opcm_does_not_permit_upgrading() public {
+        vm.mockCall(OPCM, abi.encodeWithSignature("isPermittedUpgradeSequence(address)"), abi.encode(false));
+        _expectSetupRevert(CONFIG, "OPCMUpgradeV1000: OPCM does not permit upgrading this chain");
+    }
+
     /// @dev The OPCM only requires the SuperchainConfig not to be behind its SuperchainConfig implementation (2.5.0 in
     /// v10). Setup accepts one at that version or one a later release moved ahead, and refuses one that is behind.
     function test_skipUpgradeSuperchain_requires_superchain_config_not_behind_opcm() public {

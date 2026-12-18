@@ -208,6 +208,18 @@ contract OPCMUpgradeV900SetupValidationTest is Test {
         harness.setupForTest(CONFIG);
     }
 
+    /// @dev The OPCM decides which chains it may upgrade: setup stops when it refuses one of the task's chains.
+    function test_rejects_chain_not_on_preceding_release() public {
+        vm.mockCall(
+            0x160f0FE4dC1B3f4026687e8dD4b7F800879939Cc,
+            abi.encodeWithSignature("isPermittedUpgradeSequence(address)"),
+            abi.encode(false)
+        );
+        OPCMUpgradeV900SetupHarness harness = new OPCMUpgradeV900SetupHarness();
+        vm.expectRevert(bytes("OPCMUpgradeV900: chain is not on the release preceding this OPCM"));
+        harness.setupForTest(CONFIG);
+    }
+
     function test_rejects_opcm_without_code() public {
         _assertSetupReverts(
             "no-code-opcm",
