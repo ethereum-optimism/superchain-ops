@@ -139,6 +139,15 @@ simulate-stack NETWORK="" TASK="" CHILD_SAFE_NAME_DEPTH_1="" CHILD_SAFE_NAME_DEP
     fi
     echo -e "\n⚠️ Please note: Some Tenderly links may not work when running a stacked simulation. Check out Tenderly's Virtual TestNets as a workaround.⚠️"
 
+# Simulate a task and write its `bundle.json` next to `config.toml`. Takes the same arguments as `simulate-stack`.
+# Pin FORK_BLOCK_NUMBER in the task's .env first, otherwise the bundle is not reproducible. See docs/BUNDLE.md.
+generate-bundle NETWORK="" TASK="" CHILD_SAFE_NAME_DEPTH_1="" CHILD_SAFE_NAME_DEPTH_2="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -z "{{TASK}}" ] && { echo -e "\n\033[31mError: a task is required, bundles are written per task\033[0m"; exit 1; }
+    export GENERATE_BUNDLE=true
+    just --justfile "$(git rev-parse --show-toplevel)/src/justfile" simulate-stack "{{NETWORK}}" "{{TASK}}" "{{CHILD_SAFE_NAME_DEPTH_1}}" "{{CHILD_SAFE_NAME_DEPTH_2}}"
+
 sign-stack NETWORK="" TASK="" CHILD_SAFE_NAME_DEPTH_1="" CHILD_SAFE_NAME_DEPTH_2="":
     #!/usr/bin/env bash
     set -euo pipefail

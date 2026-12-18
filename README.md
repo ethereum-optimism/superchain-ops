@@ -175,6 +175,11 @@ SKIP_DECODE_AND_PRINT=1 just simulate-stack eth               # By using the 'SK
 
 > **Note**: For nested architectures, specify child safes in ownership order: depth-1 safe (owned by root) then depth-2 safe (owned by depth-1).
 
+To write the task's `bundle.json` (inputs, calldata, hashes and state changes in one file), see [docs/BUNDLE.md](docs/BUNDLE.md):
+```bash
+just generate-bundle <network> <task-name> [child-safe-name-depth-1] [child-safe-name-depth-2]
+```
+
 Another useful command is to list the tasks that will be simulated in a stacked simulation:
 ```bash
 just list-stack <network> [task]
