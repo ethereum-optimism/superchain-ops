@@ -1,0 +1,51 @@
+templateName = "OPCMUpgradeV1000"
+
+# Upgrade 22 (op-contracts/v10.0.0) on GIWA Sepolia: one OPCM.upgradeSuperchain on GIWA's own
+# SuperchainConfig, then one OPCM.upgrade. GIWA Sepolia is permissioned-only and stays on
+# SUPER_PERMISSIONED (5) with SUPER_CANNON_KONA disabled. It is not migrated (no INTEROP). Same
+# shape as sepolia-devnet-6 in sep/127. Executed by the GIWA Sepolia ProxyAdminOwner, a nested
+# 2-of-2 of DunamuUpgradeSafe and GIWASecurityCouncil (each 1-of-1).
+
+l2chains = [
+    {name = "GIWA Sepolia Testnet", chainId = 91342}
+]
+
+skipOPCMVersionCheck = false
+
+[[opcmUpgrades]]
+cannonKonaPrestate = "0x0000000000000000000000000000000000000000000000000000000000000000" # SUPER_CANNON_KONA disabled
+chainId = 91342
+# Validator output at authoring time; assert-only, does not affect the calldata.
+# OVERRIDES-L1PAOMULTISIG reports GIWA's own ProxyAdminOwner, SYSCON-130 its own SuperchainConfig
+# (0xEF3a8c9Ec7873C3ACEE4e6153fb66072cdE9032d), and DF-60 that no SUPER_CANNON_KONA game is registered:
+# expected for a permissioned-only chain (same as sepolia-devnet-6 in sep/127).
+expectedValidationErrors = "OVERRIDES-L1PAOMULTISIG,SYSCON-130,DF-60"
+startingRespectedGameType = 5 # SUPER_PERMISSIONED, unchanged
+superCannonKonaEnabled = false
+superCannonKonaInitBond = 0
+zkChallengerBond = 0
+zkEnabled = false
+zkInitBond = 0
+zkMaxChallengeDuration = 0
+zkMaxProveDuration = 0
+zkPrestate = "0x0000000000000000000000000000000000000000000000000000000000000000"
+
+[addresses]
+# op-contracts/v10.0.0 OPCM (superchain-registry standard-versions-sepolia.toml).
+OPCM = "0x91C167C7AfBd0D0ACc0AA7e4525e90B5CCcb76A7"
+# Owner safes of the GIWA Sepolia ProxyAdminOwner 0x0B266965c88C78f17e1F9f59784249bf8Da1CB9E.
+DunamuUpgradeSafe = "0x3d58888b6903B87bD030b93F6FD37cb843b92DB7"
+GIWASecurityCouncil = "0x37FF75B6545F0747b21c43EEB95744b791d1bf1C"
+
+# Safe nonces pinned to the values at authoring time (2026-12-21). Re-verify with
+# `cast call <safe> "nonce()(uint256)" -r sepolia` and regenerate the VALIDATION.md hashes if drifted.
+[stateOverrides]
+0x0B266965c88C78f17e1F9f59784249bf8Da1CB9E = [ # GIWA Sepolia ProxyAdminOwner
+    {key = "0x0000000000000000000000000000000000000000000000000000000000000005", value = 15}
+]
+0x3d58888b6903B87bD030b93F6FD37cb843b92DB7 = [ # DunamuUpgradeSafe
+    {key = "0x0000000000000000000000000000000000000000000000000000000000000005", value = 3}
+]
+0x37FF75B6545F0747b21c43EEB95744b791d1bf1C = [ # GIWASecurityCouncil
+    {key = "0x0000000000000000000000000000000000000000000000000000000000000005", value = 4}
+]
