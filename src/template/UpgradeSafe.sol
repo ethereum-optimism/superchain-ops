@@ -20,18 +20,15 @@ interface ISafeMigration {
     function migrateL2WithFallbackHandler() external;
 }
 
-/// @notice Upgrades a Safe from 1.3.0 to 1.4.1 and sets the 1.4.1 fallback handler. Nothing else changes: the owners,
-/// threshold, modules and guard stay the same. The Safe is set with `safeAddressString` in the config.
-contract UpgradeSafeTo141 is SimpleTaskBase {
+/// @notice Upgrades a Safe to `targetVersion` and sets the fallback handler of that version. Nothing else changes: the
+/// owners, threshold, modules and guard stay the same. The config sets `safeAddressString` and `targetVersion`.
+/// To support a new version, add its migration contract to `_safeMigration`, and the singletons it upgrades from.
+contract UpgradeSafe is SimpleTaskBase {
     using stdToml for string;
     using LibString for string;
 
     /// @notice The same contract that OPCMTaskBase uses. The upgrade must be a delegatecall, to change the Safe's storage.
     address public constant MULTICALL3_DELEGATECALL_ADDRESS = 0x93dc480940585D9961bfcEab58124fFD3d60f76a;
-
-    /// @notice SafeMigration 1.4.1. Same address on mainnet and Sepolia.
-    /// https://github.com/safe-global/safe-deployments/blob/main/src/assets/v1.4.1/safe_migration.json
-    ISafeMigration public constant SAFE_MIGRATION = ISafeMigration(0x526643F69b81B008F46d95CD5ced5eC0edFFDaC6);
 
     /// @notice Official Safe 1.3.0 singletons. There are two deployments of each one, and both are in use.
     /// https://github.com/safe-global/safe-deployments/tree/main/src/assets/v1.3.0
@@ -45,6 +42,10 @@ contract UpgradeSafeTo141 is SimpleTaskBase {
 
     /// @notice keccak256("guard_manager.guard.address")
     bytes32 internal constant GUARD_SLOT = 0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8;
+
+    /// @notice Safe version to upgrade to, and the official migration contract for it.
+    string public targetVersion;
+    ISafeMigration public safeMigration;
 
     /// @notice Whether the Safe uses the L2 singleton, which emits extra events. The upgrade keeps the same variant.
     bool public isL2Singleton;
@@ -69,16 +70,19 @@ contract UpgradeSafeTo141 is SimpleTaskBase {
         return storageWrites;
     }
 
-    /// @notice Checks which 1.3.0 singleton the Safe uses, and records the state that must not change.
+    /// @notice Reads the config, checks which singleton the Safe uses, and records the state that must not change.
     function _templateSetup(string memory _taskConfigFilePath, address _rootSafe) internal override {
         super._templateSetup(_taskConfigFilePath, _rootSafe);
-        _safeAddressString = vm.readFile(_taskConfigFilePath).readString(".safeAddressString");
+        string memory toml = vm.readFile(_taskConfigFilePath);
+        _safeAddressString = toml.readString(".safeAddressString");
+        targetVersion = toml.readString(".targetVersion");
+        safeMigration = _safeMigration(targetVersion);
 
         address singleton = _loadAddress(_rootSafe, bytes32(0));
         isL2Singleton = singleton == SAFE_L2_SINGLETON_130 || singleton == SAFE_L2_SINGLETON_130_EIP155;
         require(
             isL2Singleton || singleton == SAFE_SINGLETON_130 || singleton == SAFE_SINGLETON_130_EIP155,
-            "UpgradeSafeTo141: Safe is not on 1.3.0"
+            "UpgradeSafe: unsupported current singleton"
         );
 
         _ownersBefore = IGnosisSafe(_rootSafe).getOwners();
@@ -89,34 +93,43 @@ contract UpgradeSafeTo141 is SimpleTaskBase {
 
     /// @notice Upgrades the Safe with a single delegatecall.
     function _build(address) internal override {
-        (bool success,) = address(SAFE_MIGRATION).delegatecall(
+        (bool success,) = address(safeMigration).delegatecall(
             isL2Singleton
                 ? abi.encodeCall(ISafeMigration.migrateL2WithFallbackHandler, ())
                 : abi.encodeCall(ISafeMigration.migrateWithFallbackHandler, ())
         );
-        require(success, "UpgradeSafeTo141: upgrade failed");
+        require(success, "UpgradeSafe: upgrade failed");
     }
 
-    /// @notice Checks that the Safe is on 1.4.1 and that the rest of its configuration did not change.
+    /// @notice Checks that the Safe is on the target version and that the rest of its configuration did not change.
     function _validate(VmSafe.AccountAccess[] memory, Action[] memory, address _rootSafe) internal view override {
-        address singleton = isL2Singleton ? SAFE_MIGRATION.SAFE_L2_SINGLETON() : SAFE_MIGRATION.SAFE_SINGLETON();
-        require(_loadAddress(_rootSafe, bytes32(0)) == singleton, "UpgradeSafeTo141: wrong singleton");
-        require(IGnosisSafe(_rootSafe).VERSION().eq("1.4.1"), "UpgradeSafeTo141: wrong version");
+        address singleton = isL2Singleton ? safeMigration.SAFE_L2_SINGLETON() : safeMigration.SAFE_SINGLETON();
+        require(_loadAddress(_rootSafe, bytes32(0)) == singleton, "UpgradeSafe: wrong singleton");
+        require(IGnosisSafe(_rootSafe).VERSION().eq(targetVersion), "UpgradeSafe: wrong version");
         require(
-            _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT) == SAFE_MIGRATION.SAFE_FALLBACK_HANDLER(),
-            "UpgradeSafeTo141: wrong fallback handler"
+            _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT) == safeMigration.SAFE_FALLBACK_HANDLER(),
+            "UpgradeSafe: wrong fallback handler"
         );
 
-        require(_isEqual(IGnosisSafe(_rootSafe).getOwners(), _ownersBefore), "UpgradeSafeTo141: owners changed");
-        require(IGnosisSafe(_rootSafe).getThreshold() == _thresholdBefore, "UpgradeSafeTo141: threshold changed");
-        require(_isEqual(_modules(_rootSafe), _modulesBefore), "UpgradeSafeTo141: modules changed");
-        require(_loadAddress(_rootSafe, GUARD_SLOT) == _guardBefore, "UpgradeSafeTo141: guard changed");
+        require(_isEqual(IGnosisSafe(_rootSafe).getOwners(), _ownersBefore), "UpgradeSafe: owners changed");
+        require(IGnosisSafe(_rootSafe).getThreshold() == _thresholdBefore, "UpgradeSafe: threshold changed");
+        require(_isEqual(_modules(_rootSafe), _modulesBefore), "UpgradeSafe: modules changed");
+        require(_loadAddress(_rootSafe, GUARD_SLOT) == _guardBefore, "UpgradeSafe: guard changed");
     }
 
     /// @notice The LivenessGuard stores the owners during the transaction. They are EOAs, so they have to be excluded
     /// from the check that stored addresses have code.
     function _getCodeExceptions() internal view override returns (address[] memory) {
         return _ownersBefore;
+    }
+
+    /// @notice Returns Safe's official migration contract for a version. Each one can only upgrade to its own version.
+    /// The Safe delegatecalls it, so the address is set here, where it is reviewed once, and not in the task config.
+    function _safeMigration(string memory _version) internal pure returns (ISafeMigration) {
+        // Same address on mainnet and Sepolia.
+        // https://github.com/safe-global/safe-deployments/blob/main/src/assets/v1.4.1/safe_migration.json
+        if (_version.eq("1.4.1")) return ISafeMigration(0x526643F69b81B008F46d95CD5ced5eC0edFFDaC6);
+        revert("UpgradeSafe: unsupported target version");
     }
 
     /// @notice Returns the modules of the Safe.

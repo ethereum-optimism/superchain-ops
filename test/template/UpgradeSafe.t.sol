@@ -6,7 +6,7 @@ import {IGnosisSafe, Enum} from "@base-contracts/script/universal/IGnosisSafe.so
 import {Signatures} from "@base-contracts/script/universal/Signatures.sol";
 
 import {MigrateToLiveness2} from "src/template/MigrateToLiveness2.sol";
-import {UpgradeSafeTo141} from "src/template/UpgradeSafeTo141.sol";
+import {UpgradeSafe} from "src/template/UpgradeSafe.sol";
 import {MultisigTaskTestHelper} from "test/tasks/MultisigTask.t.sol";
 
 interface ISaferSafesLiveness {
@@ -17,8 +17,8 @@ interface ISaferSafesLiveness {
 
 /// @notice Runs the example task against the real Security Council on a mainnet fork. The template checks the Safe after
 /// the upgrade, so these tests cover what the Safe can do next, and what the template refuses.
-contract UpgradeSafeTo141Test is Test {
-    string constant CONFIG = "test/tasks/example/eth/052-upgrade-safe-to-141/config.toml";
+contract UpgradeSafeTest is Test {
+    string constant CONFIG = "test/tasks/example/eth/052-upgrade-safe/config.toml";
     uint256 constant FORK_BLOCK = 26728864;
 
     IGnosisSafe constant COUNCIL = IGnosisSafe(0xc2819DC788505Aac350142A7A707BF9D03E3Bd03);
@@ -35,7 +35,7 @@ contract UpgradeSafeTo141Test is Test {
         bytes32 domainSeparator = COUNCIL.domainSeparator();
         uint256 nonce = COUNCIL.nonce();
 
-        new UpgradeSafeTo141().simulate(CONFIG);
+        new UpgradeSafe().simulate(CONFIG);
 
         // Signers see the same domain hash on their Ledger after the upgrade.
         assertEq(COUNCIL.domainSeparator(), domainSeparator);
@@ -55,23 +55,37 @@ contract UpgradeSafeTo141Test is Test {
 
     /// @notice A Safe on the L2 singleton, as the Security Council on Sepolia, stays on the L2 variant.
     function test_l2Singleton_succeeds() public {
-        UpgradeSafeTo141 task = new UpgradeSafeTo141();
+        UpgradeSafe task = new UpgradeSafe();
         vm.store(address(COUNCIL), bytes32(0), bytes32(uint256(uint160(task.SAFE_L2_SINGLETON_130_EIP155()))));
 
         task.simulate(CONFIG);
 
         assertTrue(task.isL2Singleton());
         address singleton = address(uint160(uint256(vm.load(address(COUNCIL), bytes32(0)))));
-        assertEq(singleton, task.SAFE_MIGRATION().SAFE_L2_SINGLETON());
+        assertEq(singleton, task.safeMigration().SAFE_L2_SINGLETON());
     }
 
     /// @notice The task can't run twice.
     function test_alreadyUpgraded_reverts() public {
-        new UpgradeSafeTo141().simulate(CONFIG);
+        new UpgradeSafe().simulate(CONFIG);
 
-        UpgradeSafeTo141 task = new UpgradeSafeTo141();
-        vm.expectRevert("UpgradeSafeTo141: Safe is not on 1.3.0");
+        UpgradeSafe task = new UpgradeSafe();
+        vm.expectRevert("UpgradeSafe: unsupported current singleton");
         task.simulate(CONFIG);
+    }
+
+    /// @notice The template only accepts versions that it has an official migration contract for.
+    function test_unsupportedVersion_reverts() public {
+        string memory config = MultisigTaskTestHelper.createTempTomlFile(
+            'templateName = "UpgradeSafe"\nsafeAddressString = "SecurityCouncil"\ntargetVersion = "1.5.0"\n',
+            "UpgradeSafe",
+            "unsupported-version"
+        );
+
+        UpgradeSafe task = new UpgradeSafe();
+        vm.expectRevert("UpgradeSafe: unsupported target version");
+        task.simulate(config);
+        MultisigTaskTestHelper.removeFile(config);
     }
 
     function _migrateToLiveness2Config() internal returns (string memory) {
@@ -86,7 +100,7 @@ contract UpgradeSafeTo141Test is Test {
                 "livenessResponsePeriod = 2592000\n",
                 'fallbackOwner = "0x847B5c174615B1B7fDF770882256e2D3E95b9D92"\n'
             ),
-            "UpgradeSafeTo141",
+            "UpgradeSafe",
             "migrate-to-liveness-2"
         );
     }

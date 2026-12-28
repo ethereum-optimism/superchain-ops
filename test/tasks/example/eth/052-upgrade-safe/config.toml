@@ -1,4 +1,7 @@
-templateName = "UpgradeSafeTo141"
+templateName = "UpgradeSafe"
 
 # Must be in src/addresses.toml, or in an [addresses] section here.
 safeAddressString = "SecurityCouncil"
+
+# Must be a version that the template supports.
+targetVersion = "1.4.1"
