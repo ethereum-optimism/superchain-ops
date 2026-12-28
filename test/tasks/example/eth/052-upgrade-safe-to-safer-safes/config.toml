@@ -1,0 +1,10 @@
+templateName = "UpgradeSafeToSaferSafes"
+
+# The Safe is the SecurityCouncil, and its LivenessGuard is already in src/addresses.toml.
+[addresses]
+SaferSafes = "0xA8447329e52F64AED2bFc9E7a2506F7D369f483a"
+CurrentLivenessModule = "0x0454092516c9A4d636d3CAfA1e82161376C8a748"
+
+[livenessModule]
+livenessResponsePeriod = 2592000 # 30 days in seconds
+fallbackOwner = "0x847B5c174615B1B7fDF770882256e2D3E95b9D92" # Foundation Upgrade Safe
