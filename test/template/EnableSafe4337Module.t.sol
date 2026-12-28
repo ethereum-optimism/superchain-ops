@@ -197,7 +197,11 @@ contract EnableSafe4337ModuleTest is Test {
 
     /// @notice Signatures of the two owners of the L1PAO, sorted by address. Each one has a fixed part with the owner, the
     /// offset of its data and type 0 (contract signature), and a dynamic part with a signature from that Safe's owner.
-    function _contractSignatures(bytes memory _foundation, bytes memory _council) internal pure returns (bytes memory) {
+    function _contractSignatures(bytes memory _foundation, bytes memory _council)
+        internal
+        pure
+        returns (bytes memory)
+    {
         uint256 offset = 2 * 65;
         return abi.encodePacked(
             abi.encode(address(FOUNDATION), offset),
