@@ -6,7 +6,7 @@ import {stdToml} from "forge-std/StdToml.sol";
 import {IMulticall3} from "forge-std/interfaces/IMulticall3.sol";
 import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
 
-import {SafeUpgradeTaskBase} from "src/tasks/types/SafeUpgradeTaskBase.sol";
+import {SafeUpgradeTaskBase} from "src/tasks/SafeUpgradeTaskBase.sol";
 import {Action} from "src/libraries/MultisigTypes.sol";
 
 interface ISaferSafes {
