@@ -1,0 +1,4 @@
+templateName = "EnableSafe4337Module"
+
+# Must be in src/addresses.toml, or in an [addresses] section here. The Safe must be on 1.4.1.
+safeAddressString = "FoundationUpgradeSafe"
