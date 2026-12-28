@@ -110,11 +110,11 @@ contract DisableModule is SimpleTaskBase {
             if (storageAccess.slot == moduleSlot) {
                 assertEq(address(uint160(uint256(storageAccess.newValue))), address(0), "module not disabled");
 
-                bytes32 sentinelModuleValue = vm.load(_rootSafe, sentinelSlot);
+                // The disabled module pointed to the next one in the list, which the previous one must point to now.
                 assertEq(
-                    sentinelModuleValue,
-                    bytes32(uint256(uint160(previousModule))),
-                    "sentinel does not point to previous module"
+                    vm.load(_rootSafe, previousModuleSlot),
+                    storageAccess.oldValue,
+                    "previous module does not point to next module"
                 );
 
                 moduleWriteFound = true;
