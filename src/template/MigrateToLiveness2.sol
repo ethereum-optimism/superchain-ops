@@ -4,6 +4,7 @@ pragma solidity ^0.8.15;
 import {SimpleTaskBase} from "src/tasks/types/SimpleTaskBase.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {stdToml} from "forge-std/StdToml.sol";
+import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
 import {LibString} from "@solady/utils/LibString.sol";
 import {Action, TemplateConfig, TaskType, TaskPayload, SafeData} from "src/libraries/MultisigTypes.sol";
 
@@ -47,13 +48,17 @@ contract MigrateToLiveness2 is SimpleTaskBase {
     string internal _safeAddressString;
 
     function _taskStorageWrites() internal view override returns (string[] memory) {
-        string[] memory writes = new string[](2);
+        string[] memory writes = new string[](3);
         writes[0] = _safeAddressString; // Safe being modified (enableModule, etc.)
         writes[1] = "saferSafes"; // SaferSafes contract (configureLivenessModule)
+        writes[2] = "LivenessGuard"; // On the Security Council, it still runs around the transaction that removes it
         return writes;
     }
 
-    function _getCodeExceptions() internal view override returns (address[] memory) {}
+    /// @notice The LivenessGuard stores the owners of the Security Council, which are EOAs, during the transaction.
+    function _getCodeExceptions() internal view override returns (address[] memory) {
+        return IGnosisSafe(multisig).getOwners();
+    }
 
     function safeAddressString() public view override returns (string memory) {
         return _safeAddressString;

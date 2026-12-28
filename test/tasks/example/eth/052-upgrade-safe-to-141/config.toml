@@ -1,0 +1,4 @@
+templateName = "UpgradeSafeTo141"
+
+# Must be in src/addresses.toml, or in an [addresses] section here.
+safeAddressString = "SecurityCouncil"

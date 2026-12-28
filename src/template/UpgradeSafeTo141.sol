@@ -2,6 +2,7 @@
 pragma solidity 0.8.15;
 
 import {VmSafe} from "forge-std/Vm.sol";
+import {stdToml} from "forge-std/StdToml.sol";
 import {IMulticall3} from "forge-std/interfaces/IMulticall3.sol";
 import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
 import {LibString} from "@solady/utils/LibString.sol";
@@ -19,25 +20,20 @@ interface ISafeMigration {
     function migrateL2WithFallbackHandler() external;
 }
 
-/// @notice Base for tasks that upgrade a Safe from 1.3.0 to 1.4.1 and change its configuration in the same transaction.
-///
-/// The Safe delegatecalls Multicall3Delegatecall, which delegatecalls in order:
-///   1. SafeMigration, to set the 1.4.1 singleton and its fallback handler.
-///   2. Multicall3, to make the regular calls returned by `_postUpgradeCalls`, with the Safe as the sender.
-///
-/// The second step can't call its targets directly because Multicall3Delegatecall only makes delegatecalls.
-abstract contract SafeUpgradeTaskBase is SimpleTaskBase {
+/// @notice Upgrades a Safe from 1.3.0 to 1.4.1 and sets the 1.4.1 fallback handler. Nothing else changes: the owners,
+/// threshold, modules and guard stay the same. The Safe is set with `safeAddressString` in the config.
+contract UpgradeSafeTo141 is SimpleTaskBase {
+    using stdToml for string;
     using LibString for string;
 
-    /// @notice The same contract that OPCMTaskBase uses.
+    /// @notice The same contract that OPCMTaskBase uses. The upgrade must be a delegatecall, to change the Safe's storage.
     address public constant MULTICALL3_DELEGATECALL_ADDRESS = 0x93dc480940585D9961bfcEab58124fFD3d60f76a;
 
     /// @notice SafeMigration 1.4.1. Same address on mainnet and Sepolia.
     /// https://github.com/safe-global/safe-deployments/blob/main/src/assets/v1.4.1/safe_migration.json
     ISafeMigration public constant SAFE_MIGRATION = ISafeMigration(0x526643F69b81B008F46d95CD5ced5eC0edFFDaC6);
 
-    /// @notice Safe 1.3.0 singletons that this task can upgrade. Safe has two official deployments of each one, and both
-    /// are in use: the Security Council uses the canonical one on mainnet, and the EIP-155 L2 one on Sepolia.
+    /// @notice Official Safe 1.3.0 singletons. There are two deployments of each one, and both are in use.
     /// https://github.com/safe-global/safe-deployments/tree/main/src/assets/v1.3.0
     address public constant SAFE_SINGLETON_130 = 0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552;
     address public constant SAFE_SINGLETON_130_EIP155 = 0x69f4D1788e39c87893C980c06EdF4b7f686e2938;
@@ -53,58 +49,79 @@ abstract contract SafeUpgradeTaskBase is SimpleTaskBase {
     /// @notice Whether the Safe uses the L2 singleton, which emits extra events. The upgrade keeps the same variant.
     bool public isL2Singleton;
 
-    /// @notice Owners and threshold before the upgrade, which must not change.
+    /// @notice State of the Safe before the upgrade, which must not change.
     address[] internal _ownersBefore;
     uint256 internal _thresholdBefore;
+    address[] internal _modulesBefore;
+    address internal _guardBefore;
 
-    /// @notice Regular calls that the Safe makes after it is on 1.4.1, in order.
-    function _postUpgradeCalls(address _rootSafe) internal view virtual returns (IMulticall3.Call3Value[] memory);
+    string internal _safeAddressString;
 
-    /// @notice Checks which 1.3.0 singleton the Safe uses, and records its owners and threshold.
-    function _templateSetup(string memory _taskConfigFilePath, address _rootSafe) internal virtual override {
+    /// @notice Returns the safe address string identifier, which is read from the config.
+    function safeAddressString() public view override returns (string memory) {
+        return _safeAddressString;
+    }
+
+    /// @notice Returns the storage write permissions required for this task. The Safe itself is always allowed.
+    function _taskStorageWrites() internal pure override returns (string[] memory) {
+        string[] memory storageWrites = new string[](1);
+        storageWrites[0] = "LivenessGuard"; // On the Security Council, it records who signed each transaction.
+        return storageWrites;
+    }
+
+    /// @notice Checks which 1.3.0 singleton the Safe uses, and records the state that must not change.
+    function _templateSetup(string memory _taskConfigFilePath, address _rootSafe) internal override {
         super._templateSetup(_taskConfigFilePath, _rootSafe);
+        _safeAddressString = vm.readFile(_taskConfigFilePath).readString(".safeAddressString");
 
         address singleton = _loadAddress(_rootSafe, bytes32(0));
         isL2Singleton = singleton == SAFE_L2_SINGLETON_130 || singleton == SAFE_L2_SINGLETON_130_EIP155;
         require(
             isL2Singleton || singleton == SAFE_SINGLETON_130 || singleton == SAFE_SINGLETON_130_EIP155,
-            "SafeUpgradeTaskBase: Safe is not on 1.3.0"
+            "UpgradeSafeTo141: Safe is not on 1.3.0"
         );
 
         _ownersBefore = IGnosisSafe(_rootSafe).getOwners();
         _thresholdBefore = IGnosisSafe(_rootSafe).getThreshold();
+        _modulesBefore = _modules(_rootSafe);
+        _guardBefore = _loadAddress(_rootSafe, GUARD_SLOT);
     }
 
-    /// @notice Upgrades the Safe and then makes the calls of the template.
-    function _build(address _rootSafe) internal override {
+    /// @notice Upgrades the Safe with a single delegatecall.
+    function _build(address) internal override {
         (bool success,) = address(SAFE_MIGRATION).delegatecall(
             isL2Singleton
                 ? abi.encodeCall(ISafeMigration.migrateL2WithFallbackHandler, ())
                 : abi.encodeCall(ISafeMigration.migrateWithFallbackHandler, ())
         );
-        require(success, "SafeUpgradeTaskBase: Safe upgrade failed");
-
-        (success,) =
-            MULTICALL3_ADDRESS.delegatecall(abi.encodeCall(IMulticall3.aggregate3Value, (_postUpgradeCalls(_rootSafe))));
-        require(success, "SafeUpgradeTaskBase: post-upgrade calls failed");
+        require(success, "UpgradeSafeTo141: upgrade failed");
     }
 
-    /// @notice Checks the upgrade itself. Templates must call this and check their own changes, including the fallback
-    /// handler, which they may replace.
-    function _validate(VmSafe.AccountAccess[] memory, Action[] memory, address _rootSafe)
-        internal
-        view
-        virtual
-        override
-    {
-        address expected = isL2Singleton ? SAFE_MIGRATION.SAFE_L2_SINGLETON() : SAFE_MIGRATION.SAFE_SINGLETON();
-        require(_loadAddress(_rootSafe, bytes32(0)) == expected, "SafeUpgradeTaskBase: wrong singleton");
-        require(IGnosisSafe(_rootSafe).VERSION().eq("1.4.1"), "SafeUpgradeTaskBase: wrong version");
+    /// @notice Checks that the Safe is on 1.4.1 and that the rest of its configuration did not change.
+    function _validate(VmSafe.AccountAccess[] memory, Action[] memory, address _rootSafe) internal view override {
+        address singleton = isL2Singleton ? SAFE_MIGRATION.SAFE_L2_SINGLETON() : SAFE_MIGRATION.SAFE_SINGLETON();
+        require(_loadAddress(_rootSafe, bytes32(0)) == singleton, "UpgradeSafeTo141: wrong singleton");
+        require(IGnosisSafe(_rootSafe).VERSION().eq("1.4.1"), "UpgradeSafeTo141: wrong version");
         require(
-            keccak256(abi.encode(IGnosisSafe(_rootSafe).getOwners())) == keccak256(abi.encode(_ownersBefore)),
-            "SafeUpgradeTaskBase: owners changed"
+            _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT) == SAFE_MIGRATION.SAFE_FALLBACK_HANDLER(),
+            "UpgradeSafeTo141: wrong fallback handler"
         );
-        require(IGnosisSafe(_rootSafe).getThreshold() == _thresholdBefore, "SafeUpgradeTaskBase: threshold changed");
+
+        require(_isEqual(IGnosisSafe(_rootSafe).getOwners(), _ownersBefore), "UpgradeSafeTo141: owners changed");
+        require(IGnosisSafe(_rootSafe).getThreshold() == _thresholdBefore, "UpgradeSafeTo141: threshold changed");
+        require(_isEqual(_modules(_rootSafe), _modulesBefore), "UpgradeSafeTo141: modules changed");
+        require(_loadAddress(_rootSafe, GUARD_SLOT) == _guardBefore, "UpgradeSafeTo141: guard changed");
+    }
+
+    /// @notice The LivenessGuard stores the owners during the transaction. They are EOAs, so they have to be excluded
+    /// from the check that stored addresses have code.
+    function _getCodeExceptions() internal view override returns (address[] memory) {
+        return _ownersBefore;
+    }
+
+    /// @notice Returns the modules of the Safe.
+    function _modules(address _safe) internal view returns (address[] memory modules_) {
+        (modules_,) = IGnosisSafe(_safe).getModulesPaginated(address(0x1), 100);
     }
 
     /// @notice Reads an address from a storage slot of the Safe.
@@ -112,8 +129,13 @@ abstract contract SafeUpgradeTaskBase is SimpleTaskBase {
         return address(uint160(uint256(vm.load(_safe, _slot))));
     }
 
+    /// @notice Compares two lists of addresses, including their order.
+    function _isEqual(address[] memory _a, address[] memory _b) internal pure returns (bool) {
+        return keccak256(abi.encode(_a)) == keccak256(abi.encode(_b));
+    }
+
     /// ==================================================
-    /// ====== Multicall3Delegatecall, as OPCM tasks =====
+    /// === Multicall3Delegatecall, as in OPCMTaskBase ===
     /// ==================================================
 
     function _configureTask(string memory _taskConfigFilePath)
@@ -139,7 +161,7 @@ abstract contract SafeUpgradeTaskBase is SimpleTaskBase {
         return abi.encodeCall(IMulticall3.aggregate3, (calls));
     }
 
-    /// @notice Pranks delegatecalls too, so that `_build` runs them in the context of the Safe.
+    /// @notice Pranks delegatecalls too, so that `_build` runs in the context of the Safe.
     function _prankMultisig(address _rootSafe) internal override {
         vm.startPrank(_rootSafe, true);
     }
