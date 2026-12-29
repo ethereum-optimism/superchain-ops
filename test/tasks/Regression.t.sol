@@ -41,6 +41,7 @@ import {OPCMMigrateV900} from "src/template/OPCMMigrateV900.sol";
 import {OPCMUpgradeV1000} from "src/template/OPCMUpgradeV1000.sol";
 import {OPCMMigrateV1000} from "src/template/OPCMMigrateV1000.sol";
 import {UpgradeSafe} from "src/template/UpgradeSafe.sol";
+import {EnableSafe4337Module} from "src/template/EnableSafe4337Module.sol";
 
 /// @notice Ensures that simulating the task consistently produces the same call data and data to sign.
 /// This guarantees determinism if a bug is introduced in the task logic, the call data or data to sign
@@ -789,6 +790,32 @@ contract RegressionTest is Test {
             expectedDataToSign,
             allOriginalNonces[0],
             multisigTask.MULTICALL3_DELEGATECALL_ADDRESS()
+        );
+    }
+
+    /// @notice Expected call data and data to sign of the EnableSafe4337Module template at block 26729800 on mainnet, encoded
+    /// independently with cast and the Safe's encodeTransactionData. Simulate from the task directory
+    /// (test/tasks/example/eth/054-enable-safe-4337-module) with:
+    /// SIMULATE_WITHOUT_LEDGER=1 just --dotenv-path "$(pwd)/.env" --justfile ../../../../../src/justfile simulate
+    function testRegressionCallDataMatches_EnableSafe4337Module() public {
+        address rootSafe = address(0x847B5c174615B1B7fDF770882256e2D3E95b9D92); // FoundationUpgradeSafe
+        string memory taskConfigFilePath = "test/tasks/example/eth/054-enable-safe-4337-module/config.toml";
+        string memory expectedCallData =
+            "0x174dea710000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000120000000000000000000000000847b5c174615b1b7fdf770882256e2d3e95b9d920000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000024610b592500000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c22600000000000000000000000000000000000000000000000000000000000000000000000000000000847b5c174615b1b7fdf770882256e2d3e95b9d920000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000024f08a032300000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c22600000000000000000000000000000000000000000000000000000000";
+
+        MultisigTask multisigTask = new EnableSafe4337Module();
+
+        address[] memory allSafes = MultisigTaskTestHelper.getAllSafes(rootSafe);
+        (Action[] memory actions, uint256[] memory allOriginalNonces) =
+            _setupAndSimulate(taskConfigFilePath, 26729800, "mainnet", multisigTask, allSafes);
+
+        bytes memory rootSafeCalldata =
+            _assertCallDataMatches(multisigTask, actions, allSafes, allOriginalNonces, expectedCallData);
+
+        string memory expectedDataToSign =
+            "0x1901a4a9c312badf3fcaa05eafe5dc9bee8bd9316c78ee8b0bebe3115bb21b732672749d572be3f79f68c6fe1f8c9e465c75d278e3825bbe591af7f424b937c37429";
+        _assertDataToSignSingleMultisig(
+            rootSafe, rootSafeCalldata, expectedDataToSign, allOriginalNonces[0], MULTICALL3_ADDRESS
         );
     }
 
