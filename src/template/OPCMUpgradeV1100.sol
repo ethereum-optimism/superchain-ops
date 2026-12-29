@@ -32,7 +32,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
     /// @dev Read field by field in `_readUpgrade`. `chainId`, `expectedValidationErrors`,
     /// `startingRespectedGameType`, `superCannonKonaEnabled` and `zkEnabled` are required. A game's other
     /// fields default to zero when omitted, so a disabled game may leave them out.
-    /// @dev No anchor-root input: v10 rejects the `startingAnchorRoot` override and carries the
+    /// @dev No anchor-root input: v11 rejects the `startingAnchorRoot` override and carries the
     /// anchor root forward from the AnchorStateRegistry.
     /// @dev A live game's bond (and, for ZK_DISPUTE_GAME, its durations and challenger bond) must
     /// equal the config: the upgrade never silently changes them. Prestates may change. Change
@@ -74,7 +74,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
     /// implementation version, and `_setAllowedStorageAccesses` leaves it off the storage-write allowlist.
     bool public skipUpgradeSuperchain;
 
-    // Game type constants (from GameTypes library in op-contracts v10.0.0).
+    // Game type constants (from GameTypes library in op-contracts v11.0.0).
     // SUPER_CANNON (4) is retired since v8: the OPCM does not accept a config for it.
     uint32 internal constant CANNON = 0;
     uint32 internal constant PERMISSIONED_CANNON = 1;
@@ -83,14 +83,16 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
     uint32 internal constant SUPER_CANNON_KONA = 9;
     uint32 internal constant ZK_DISPUTE_GAME = 10;
 
-    // Feature keys (from the Features library in op-contracts v10.0.0).
+    // Feature keys (from the Features library in op-contracts v11.0.0).
     bytes32 internal constant ETH_LOCKBOX = "ETH_LOCKBOX";
+    bytes32 internal constant CUSTOM_GAS_TOKEN = "CUSTOM_GAS_TOKEN";
+    bytes32 internal constant INTEROP = "INTEROP";
 
     /// @notice ERC-1967 implementation slot: bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1).
     bytes32 internal constant ERC1967_IMPLEMENTATION_SLOT =
         0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
 
-    /// @notice Per-chain lockbox recorded in `_templateSetup`, before the upgrade. v10 never deploys
+    /// @notice Per-chain lockbox recorded in `_templateSetup`, before the upgrade. v11 never deploys
     /// a lockbox, so the upgrade must keep it.
     mapping(uint256 => address) public preUpgradeLockbox;
 
@@ -102,7 +104,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
     /// game read the anchor from `anchorGame`, not the starting anchor root, so it must survive too.
     mapping(uint256 => address) public preUpgradeAnchorGame;
 
-    /// @notice Per-chain withdrawal delays recorded in `_templateSetup`. v10 carries them forward
+    /// @notice Per-chain withdrawal delays recorded in `_templateSetup`. v11 carries them forward
     /// from live state and rejects overrides; the template pins them itself.
     mapping(uint256 => uint256) public preUpgradeWethDelay;
     mapping(uint256 => uint256) public preUpgradeProofMaturityDelay;
@@ -111,6 +113,10 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
     /// @notice Per-chain SUPER_PERMISSIONED proposer, read from the live game in `_templateSetup`
     /// and carried forward. On a migrated chain it is the shared proposer `migrate()` set.
     mapping(uint256 => address) public superPermissionedProposer;
+
+    /// @notice Per-chain bridge hook recorded in `_templateSetup`, before the upgrade. A chain with no
+    /// `bridgeHook` in its config must keep it.
+    mapping(uint256 => address) public preUpgradeBridgeHook;
 
     /// @notice Names in the SuperchainAddressRegistry that are expected to be written during this task.
     /// @dev ProtocolVersions is absent: op-contracts/v8.0.0 removed the ProtocolVersions
@@ -195,6 +201,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
                 "OPCMUpgradeV1100: all chains must share the same SuperchainConfig"
             );
             _recordPreUpgradeState(chainId);
+            _checkBridgeHook(chainId);
             _checkGameState(chainId, tomlContent);
         }
 
@@ -242,6 +249,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
         u.zkMaxChallengeDuration = SafeCast.toUint64(toml.readUintOr(string.concat(p, "zkMaxChallengeDuration"), 0));
         u.zkMaxProveDuration = SafeCast.toUint64(toml.readUintOr(string.concat(p, "zkMaxProveDuration"), 0));
         u.zkPrestate = Claim.wrap(toml.readBytes32Or(string.concat(p, "zkPrestate"), bytes32(0)));
+        u.bridgeHook = toml.readAddressOr(string.concat(p, "bridgeHook"), address(0));
     }
 
     /// @notice Whether version `a` is lower than version `b`, comparing major, minor and patch numerically as the
@@ -301,7 +309,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
         preUpgradeProofMaturityDelay[chainId] = portal.proofMaturityDelaySeconds();
         preUpgradeWethDelay[chainId] = IDelayedWETHView(ISystemConfigV1100(sysCfg).delayedWETH()).delay();
 
-        // v10 rejects `PermittedProxyDeployment`, so a chain must already have a lockbox. With the
+        // v11 rejects `PermittedProxyDeployment`, so a chain must already have a lockbox. With the
         // ETH_LOCKBOX feature off the OPCM would also move the portal's ETH.
         address lockbox = portal.ethLockbox();
         require(lockbox != address(0), "OPCMUpgradeV1100: chain has no ETHLockbox");
@@ -311,6 +319,52 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
         );
         preUpgradeLockbox[chainId] = lockbox;
         superPermissionedProposer[chainId] = _liveProposer(_liveFactory(chainId));
+        preUpgradeBridgeHook[chainId] = portal.bridgeHook();
+    }
+
+    /// @notice Checks the chain's bridge hook before the upgrade. Ensures a hook can be set only on a portal that
+    /// has none. A chain that will have a hook after the upgrade must not use a custom gas
+    /// token or INTEROP and must not carry pre-Bedrock history.
+    /// A new hook must have code and be bound to this chain's portal.
+    function _checkBridgeHook(uint256 chainId) internal view {
+        address hook = upgrades[chainId].bridgeHook;
+        address current = preUpgradeBridgeHook[chainId];
+        if (hook != address(0)) {
+            require(
+                current == address(0),
+                "OPCMUpgradeV1100: portal already has a bridge hook; omit bridgeHook in config to keep it"
+            );
+            require(hook.code.length > 0, "OPCMUpgradeV1100: bridgeHook has no code");
+            require(
+                IComplianceModuleView(hook).portal()
+                    == superchainAddrRegistry.getAddress("OptimismPortalProxy", chainId),
+                "OPCMUpgradeV1100: bridgeHook is bound to another portal"
+            );
+        }
+        // Check the features and withdrawal history on a chain that will end up with a hook set after the upgrade.
+        if (hook == address(0) && current == address(0)) return;
+        ISystemConfigV1100 sysCfg = ISystemConfigV1100(superchainAddrRegistry.getAddress("SystemConfigProxy", chainId));
+        require(
+            !sysCfg.isFeatureEnabled(CUSTOM_GAS_TOKEN),
+            "OPCMUpgradeV1100: bridge hook not supported with a custom gas token"
+        );
+        require(!sysCfg.isFeatureEnabled(INTEROP), "OPCMUpgradeV1100: bridge hook not supported on INTEROP chains");
+        require(
+            !_hasPreBedrockHistory(chainId),
+            "OPCMUpgradeV1100: bridge hook not supported on chains with pre-Bedrock history"
+        );
+    }
+
+    /// @notice Superchain-registry chains whose L2 genesis is not block 0: their history predates their
+    /// Bedrock genesis and may carry migrated pre-Bedrock withdrawals
+    /// (https://github.com/ethereum-optimism/optimism/issues/24397).
+    function _hasPreBedrockHistory(uint256 chainId) internal pure returns (bool) {
+        // id 10 = OP Mainnet
+        // id 288 = Boba Mainnet
+        // id 1875 = Whitechain
+        // id 28882 = Boba Sepolia Testnet
+        // id 42220 = Celo
+        return chainId == 10 || chainId == 288 || chainId == 1875 || chainId == 28882 || chainId == 42220;
     }
 
     /// @notice The chain's live DisputeGameFactory, read from its SystemConfig rather than the
@@ -454,16 +508,16 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
         );
     }
 
-    /// @notice Loads the OPCM from TOML and its StandardValidator. Must be the op-contracts/v10.0.0
+    /// @notice Loads the OPCM from TOML and its StandardValidator. Must be the op-contracts/v11.0.0
     /// OPCM: a dev build with a higher patch version passes the on-chain sequence gate, and a chain
     /// upgraded with it is then refused by the release OPCM.
     function _loadOPCM(string memory tomlContent, SuperchainAddressRegistry.ChainInfo[] memory chains) internal {
         opcm = IOPContractsManagerV1100(tomlContent.readAddress(".addresses.OPCM"));
         OPCM_TARGETS.push(address(opcm));
         require(address(opcm).code.length > 0, "OPCMUpgradeV1100: OPCM has no code");
-        require(opcm.version().eq("10.0.0"), "OPCMUpgradeV1100: incorrect OPCM version");
+        require(opcm.version().eq("11.0.3"), "OPCMUpgradeV1100: incorrect OPCM version");
         require(opcm.devFeatureBitmap() == bytes32(0), "OPCMUpgradeV1100: OPCM has dev features enabled");
-        // v10 permits upgrading a v9 chain and re-running the same OPCM on a v10 chain.
+        // v11 permits upgrading a v10 chain and re-running the same OPCM on a v11 chain.
         for (uint256 i = 0; i < chains.length; i++) {
             require(
                 opcm.isPermittedUpgradeSequence(
