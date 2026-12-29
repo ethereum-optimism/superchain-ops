@@ -6,36 +6,33 @@ import {stdToml} from "forge-std/StdToml.sol";
 import {IMulticall3} from "forge-std/interfaces/IMulticall3.sol";
 import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
 import {LibString} from "@solady/utils/LibString.sol";
+import {Address} from "@openzeppelin/contracts/utils/Address.sol";
 
 import {AddressRegistry} from "src/tasks/MultisigTask.sol";
 import {SimpleTaskBase} from "src/tasks/types/SimpleTaskBase.sol";
 import {Action} from "src/libraries/MultisigTypes.sol";
+import {AccountAccessParser} from "src/libraries/AccountAccessParser.sol";
 
 /// @notice Safe's official migration contract. Its functions only work through a delegatecall from the Safe.
 interface ISafeMigration {
-    function SAFE_SINGLETON() external view returns (address);
     function SAFE_L2_SINGLETON() external view returns (address);
-    function SAFE_FALLBACK_HANDLER() external view returns (address);
     function migrateWithFallbackHandler() external;
     function migrateL2WithFallbackHandler() external;
 }
 
 /// @notice Upgrades a Safe to `targetVersion` and sets the fallback handler of that version. Nothing else changes: the
-/// owners, threshold, modules and guard stay the same. The config sets `safeAddressString` and `targetVersion`.
-/// To support a new version, add its migration contract to `_safeMigration`, and the singletons it upgrades from.
+/// owners, threshold, modules and guard stay the same. The config sets the Safe, `targetVersion`, and the official singleton
+/// and fallback handler of that version. To support a new version, add its migration contract to `_safeMigration`.
 contract UpgradeSafe is SimpleTaskBase {
     using stdToml for string;
     using LibString for string;
+    using AccountAccessParser for VmSafe.AccountAccess[];
 
     /// @notice The same contract that OPCMTaskBase uses. The upgrade must be a delegatecall, to change the Safe's storage.
     address public constant MULTICALL3_DELEGATECALL_ADDRESS = 0x93dc480940585D9961bfcEab58124fFD3d60f76a;
 
-    /// @notice Official Safe 1.3.0 singletons. There are two deployments of each one, and both are in use.
-    /// https://github.com/safe-global/safe-deployments/tree/main/src/assets/v1.3.0
-    address public constant SAFE_SINGLETON_130 = 0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552;
-    address public constant SAFE_SINGLETON_130_EIP155 = 0x69f4D1788e39c87893C980c06EdF4b7f686e2938;
-    address public constant SAFE_L2_SINGLETON_130 = 0x3E5c63644E683549055b9Be8653de26E0B4CD36E;
-    address public constant SAFE_L2_SINGLETON_130_EIP155 = 0xfb1bffC9d739B8D520DaF37dF666da4C687191EA;
+    /// @notice Storage slot of the singleton, which is the implementation of the Safe.
+    bytes32 internal constant SINGLETON_SLOT = bytes32(0);
 
     /// @notice keccak256("fallback_manager.handler.address")
     bytes32 internal constant FALLBACK_HANDLER_SLOT = 0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5;
@@ -47,14 +44,12 @@ contract UpgradeSafe is SimpleTaskBase {
     string public targetVersion;
     ISafeMigration public safeMigration;
 
-    /// @notice Whether the Safe uses the L2 singleton, which emits extra events. The upgrade keeps the same variant.
-    bool public isL2Singleton;
+    /// @notice Contracts that the Safe must use after the upgrade. The singleton can be the standard or the L2 one.
+    address public newSingleton;
+    address public newFallbackHandler;
 
-    /// @notice State of the Safe before the upgrade, which must not change.
-    address[] internal _ownersBefore;
-    uint256 internal _thresholdBefore;
-    address[] internal _modulesBefore;
-    address internal _guardBefore;
+    /// @notice Owners of the Safe if it has the LivenessGuard, or empty if it has no guard.
+    address[] internal _livenessGuardOwners;
 
     string internal _safeAddressString;
 
@@ -64,63 +59,72 @@ contract UpgradeSafe is SimpleTaskBase {
     }
 
     /// @notice Returns the storage write permissions required for this task. The Safe itself is always allowed.
-    function _taskStorageWrites() internal pure override returns (string[] memory) {
-        string[] memory storageWrites = new string[](1);
-        storageWrites[0] = "LivenessGuard"; // On the Security Council, it records who signed each transaction.
-        return storageWrites;
+    function _taskStorageWrites() internal view override returns (string[] memory storageWrites_) {
+        // The LivenessGuard records who signed each transaction.
+        if (_livenessGuardOwners.length > 0) {
+            storageWrites_ = new string[](1);
+            storageWrites_[0] = "LivenessGuard";
+        }
     }
 
-    /// @notice Reads the config, checks which singleton the Safe uses, and records the state that must not change.
+    /// @notice Reads the config, and checks that the Safe can be upgraded.
     function _templateSetup(string memory _taskConfigFilePath, address _rootSafe) internal override {
         super._templateSetup(_taskConfigFilePath, _rootSafe);
         string memory toml = vm.readFile(_taskConfigFilePath);
         _safeAddressString = toml.readString(".safeAddressString");
+
         targetVersion = toml.readString(".targetVersion");
         safeMigration = _safeMigration(targetVersion);
+        newSingleton = simpleAddrRegistry.get("newSingleton");
+        newFallbackHandler = simpleAddrRegistry.get("newFallbackHandler");
 
-        address singleton = _loadAddress(_rootSafe, bytes32(0));
-        isL2Singleton = singleton == SAFE_L2_SINGLETON_130 || singleton == SAFE_L2_SINGLETON_130_EIP155;
+        require(!IGnosisSafe(_rootSafe).VERSION().eq(targetVersion), "UpgradeSafe: already on the target version");
+        // The upgrade replaces the fallback handler. A module that is also the handler, as Safe's 4337 module, would break.
         require(
-            isL2Singleton || singleton == SAFE_SINGLETON_130 || singleton == SAFE_SINGLETON_130_EIP155,
-            "UpgradeSafe: unsupported current singleton"
+            !IGnosisSafe(_rootSafe).isModuleEnabled(_loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT)),
+            "UpgradeSafe: the fallback handler is a module"
         );
 
-        _ownersBefore = IGnosisSafe(_rootSafe).getOwners();
-        _thresholdBefore = IGnosisSafe(_rootSafe).getThreshold();
-        _modulesBefore = _modules(_rootSafe);
-        _guardBefore = _loadAddress(_rootSafe, GUARD_SLOT);
+        address guard = _loadAddress(_rootSafe, GUARD_SLOT);
+        if (guard != address(0)) {
+            require(guard == simpleAddrRegistry.get("LivenessGuard"), "UpgradeSafe: unsupported guard");
+            _livenessGuardOwners = IGnosisSafe(_rootSafe).getOwners();
+        }
     }
 
     /// @notice Upgrades the Safe with a single delegatecall.
     function _build(address) internal override {
-        (bool success,) = address(safeMigration).delegatecall(
-            isL2Singleton
+        Address.functionDelegateCall(
+            address(safeMigration),
+            newSingleton == safeMigration.SAFE_L2_SINGLETON()
                 ? abi.encodeCall(ISafeMigration.migrateL2WithFallbackHandler, ())
-                : abi.encodeCall(ISafeMigration.migrateWithFallbackHandler, ())
+                : abi.encodeCall(ISafeMigration.migrateWithFallbackHandler, ()),
+            "UpgradeSafe: upgrade failed"
         );
-        require(success, "UpgradeSafe: upgrade failed");
     }
 
-    /// @notice Checks that the Safe is on the target version and that the rest of its configuration did not change.
-    function _validate(VmSafe.AccountAccess[] memory, Action[] memory, address _rootSafe) internal view override {
-        address singleton = isL2Singleton ? safeMigration.SAFE_L2_SINGLETON() : safeMigration.SAFE_SINGLETON();
-        require(_loadAddress(_rootSafe, bytes32(0)) == singleton, "UpgradeSafe: wrong singleton");
+    /// @notice Checks that the Safe is on the target version and that nothing else changed.
+    function _validate(VmSafe.AccountAccess[] memory _accountAccesses, Action[] memory, address _rootSafe)
+        internal
+        view
+        override
+    {
+        require(_loadAddress(_rootSafe, SINGLETON_SLOT) == newSingleton, "UpgradeSafe: wrong singleton");
         require(IGnosisSafe(_rootSafe).VERSION().eq(targetVersion), "UpgradeSafe: wrong version");
         require(
-            _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT) == safeMigration.SAFE_FALLBACK_HANDLER(),
-            "UpgradeSafe: wrong fallback handler"
+            _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT) == newFallbackHandler, "UpgradeSafe: wrong fallback handler"
         );
 
-        require(_isEqual(IGnosisSafe(_rootSafe).getOwners(), _ownersBefore), "UpgradeSafe: owners changed");
-        require(IGnosisSafe(_rootSafe).getThreshold() == _thresholdBefore, "UpgradeSafe: threshold changed");
-        require(_isEqual(_modules(_rootSafe), _modulesBefore), "UpgradeSafe: modules changed");
-        require(_loadAddress(_rootSafe, GUARD_SLOT) == _guardBefore, "UpgradeSafe: guard changed");
+        // The nonce, singleton and fallback handler always change, so nothing else did if there are exactly 3 changes.
+        require(
+            _accountAccesses.getStateDiffFor(_rootSafe, false).length == 3, "UpgradeSafe: unexpected change in the Safe"
+        );
     }
 
     /// @notice The LivenessGuard stores the owners during the transaction. They are EOAs, so they have to be excluded
     /// from the check that stored addresses have code.
     function _getCodeExceptions() internal view override returns (address[] memory) {
-        return _ownersBefore;
+        return _livenessGuardOwners;
     }
 
     /// @notice Returns Safe's official migration contract for a version. Each one can only upgrade to its own version.
@@ -132,19 +136,9 @@ contract UpgradeSafe is SimpleTaskBase {
         revert("UpgradeSafe: unsupported target version");
     }
 
-    /// @notice Returns the modules of the Safe.
-    function _modules(address _safe) internal view returns (address[] memory modules_) {
-        (modules_,) = IGnosisSafe(_safe).getModulesPaginated(address(0x1), 100);
-    }
-
     /// @notice Reads an address from a storage slot of the Safe.
     function _loadAddress(address _safe, bytes32 _slot) internal view returns (address) {
         return address(uint160(uint256(vm.load(_safe, _slot))));
-    }
-
-    /// @notice Compares two lists of addresses, including their order.
-    function _isEqual(address[] memory _a, address[] memory _b) internal pure returns (bool) {
-        return keccak256(abi.encode(_a)) == keccak256(abi.encode(_b));
     }
 
     /// ==================================================
