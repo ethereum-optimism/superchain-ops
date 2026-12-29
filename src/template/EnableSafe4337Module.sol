@@ -68,8 +68,9 @@ contract EnableSafe4337Module is SimpleTaskBase {
         // Operations of the module skip the guard, so enabling it would silently bypass one.
         require(_loadAddress(_rootSafe, GUARD_SLOT) == address(0), "EnableSafe4337Module: Safe has a guard");
         // The module replaces the fallback handler. Functions of any other handler would be lost.
+        address fallbackHandler = _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT);
         require(
-            _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT) == FALLBACK_HANDLER_141,
+            fallbackHandler == FALLBACK_HANDLER_141 || fallbackHandler == SAFE_4337_MODULE,
             "EnableSafe4337Module: unexpected fallback handler"
         );
 

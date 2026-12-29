@@ -118,6 +118,9 @@ contract EnableSafe4337ModuleTest is SafeTemplateTest {
         _simulate(new DisableModule(), string.concat(DISABLE_CONFIG, FOUNDATION_CONFIG));
         assertFalse(L1PAO.isModuleEnabled(address(MODULE)));
         assertFalse(FOUNDATION.isModuleEnabled(address(MODULE)));
+
+        // The module can be enabled again, although it is still the fallback handler.
+        _simulate(new EnableSafe4337Module(), FOUNDATION_CONFIG);
     }
 
     /// @notice The L1PAO is on 1.3.0 until it runs UpgradeSafe.
@@ -140,14 +143,6 @@ contract EnableSafe4337ModuleTest is SafeTemplateTest {
 
     function test_unexpectedFallbackHandler_reverts() public {
         _store(FOUNDATION, FALLBACK_HANDLER_SLOT, SAFER_SAFES);
-        _assertRefused(
-            new EnableSafe4337Module(), FOUNDATION_CONFIG, "EnableSafe4337Module: unexpected fallback handler"
-        );
-    }
-
-    /// @notice The task can't run twice, because the module is already the fallback handler.
-    function test_runTwice_reverts() public {
-        _simulate(new EnableSafe4337Module(), FOUNDATION_CONFIG);
         _assertRefused(
             new EnableSafe4337Module(), FOUNDATION_CONFIG, "EnableSafe4337Module: unexpected fallback handler"
         );
