@@ -38,6 +38,8 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
     /// equal the config: the upgrade never silently changes them. Prestates may change. Change
     /// the others in a SetDisputeGameArgs task.
     struct OPCMUpgrade {
+        // Bridge hook to set on this chain's portal. Zero keeps the portal's current hook.
+        address bridgeHook;
         // SUPER_CANNON_KONA prestate; zero iff SUPER_CANNON_KONA is disabled.
         Claim cannonKonaPrestate;
         uint256 chainId;
@@ -860,7 +862,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
 }
 
 /* ---------- Interfaces ---------- */
-/// @notice OPCM Interface (op-contracts/v10.0.0 OPContractsManagerV2), reduced to what upgrade needs.
+/// @notice OPCM Interface (op-contracts/v11.0.0 OPContractsManagerV2), reduced to what upgrade needs.
 interface IOPContractsManagerV1100 {
     struct DisputeGameConfig {
         bool enabled;
@@ -885,7 +887,7 @@ interface IOPContractsManagerV1100 {
         ExtraInstruction[] extraInstructions;
     }
 
-    /// @dev op-contracts/v10.0.0 `IOPContractsManagerContainer.Implementations`, in declaration order.
+    /// @dev op-contracts/v11.0.0 `IOPContractsManagerContainer.Implementations`, in declaration order.
     struct Implementations {
         address superchainConfigImpl;
         address l1ERC721BridgeImpl;
@@ -923,7 +925,7 @@ interface IOPContractsManagerV1100 {
     function opcmStandardValidator() external view returns (IOPContractsManagerStandardValidator);
 }
 
-/// @notice Validator interface (op-contracts/v10.0.0 StandardValidator) for validateWithOverrides usage.
+/// @notice Validator interface (op-contracts/v11.0.0 StandardValidator) for validateWithOverrides usage.
 interface IOPContractsManagerStandardValidator {
     struct ValidationInputDev {
         ISystemConfig sysCfg;
@@ -993,6 +995,12 @@ interface IOptimismPortalView {
     function anchorStateRegistry() external view returns (address);
     function ethLockbox() external view returns (address);
     function proofMaturityDelaySeconds() external view returns (uint256);
+    function bridgeHook() external view returns (address);
+}
+
+/// @notice Read-only ComplianceModule accessors.
+interface IComplianceModuleView {
+    function portal() external view returns (address);
 }
 
 interface IETHLockboxView {
