@@ -569,7 +569,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
     }
 
     /// @notice Builds DisputeGameConfig[] for a chain from its config and live proposer.
-    /// @dev The OPCM requires exactly these six game configs, in exactly this order (v10
+    /// @dev The OPCM requires exactly these six game configs, in exactly this order (v11
     /// `VALID_GAME_TYPES`).
     function _buildGameConfigs(uint256 chainId)
         internal
@@ -587,10 +587,11 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
         }
     }
 
-    /// @dev Sends exactly one upgrade instruction for every chain: the `startingRespectedGameType`
-    /// override, which re-states or rotates the chain's respected game type. The OPCM requires it
-    /// to be an enabled game. The anchor root and withdrawal delays carry forward from live state;
-    /// v10 rejects overrides for them.
+    /// @dev Sends the `startingRespectedGameType` override for every chain, which re-states or rotates
+    /// the chain's respected game type. The OPCM requires it to be an enabled game. A chain with a
+    /// `bridgeHook` also gets `overrides.cfg.bridgeHook`, which sets that hook on its portal; without
+    /// it the OPCM keeps the portal's current hook. The anchor root and withdrawal delays carry forward
+    /// from live state; v11 rejects overrides for them.
     /// @dev Rotating away from a game type does not retire games already created while it was
     /// respected: the AnchorStateRegistry only sets `retirementTimestamp` when it is zero, so
     /// those games can still finalize and advance the anchor. A fallback after a ZK_DISPUTE_GAME
@@ -601,12 +602,17 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
         view
         returns (IOPContractsManagerV1100.ExtraInstruction[] memory)
     {
+        address hook = upgrades[chainId].bridgeHook;
         IOPContractsManagerV1100.ExtraInstruction[] memory extraInstructions =
-            new IOPContractsManagerV1100.ExtraInstruction[](1);
+            new IOPContractsManagerV1100.ExtraInstruction[](hook == address(0) ? 1 : 2);
         extraInstructions[0] = IOPContractsManagerV1100.ExtraInstruction({
             key: "overrides.cfg.startingRespectedGameType",
             data: abi.encode(upgrades[chainId].startingRespectedGameType)
         });
+        if (hook != address(0)) {
+            extraInstructions[1] =
+                IOPContractsManagerV1100.ExtraInstruction({key: "overrides.cfg.bridgeHook", data: abi.encode(hook)});
+        }
         return extraInstructions;
     }
 
