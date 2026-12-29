@@ -109,7 +109,6 @@ simulate-all-templates:
             BlacklistGamesV140) return 0 ;;
             BlacklistGamesV400) return 0 ;;
             L1PortalExecuteL2Call) return 0 ;;
-            MigrateToLiveness2) return 0 ;;
             *) return 1 ;;
         esac
     }
