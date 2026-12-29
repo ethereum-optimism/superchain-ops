@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.15;
 
-import {Test} from "forge-std/Test.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
 
-import {MultisigTask} from "src/tasks/MultisigTask.sol";
+import {Action} from "src/libraries/MultisigTypes.sol";
 import {DisableModule} from "src/template/DisableModule.sol";
-import {EnableSafe4337Module} from "src/template/EnableSafe4337Module.sol";
+import {EnableSafe4337Module, ISafe4337Module} from "src/template/EnableSafe4337Module.sol";
 import {MigrateToLiveness2} from "src/template/MigrateToLiveness2.sol";
 import {UpgradeSafe} from "src/template/UpgradeSafe.sol";
-import {MultisigTaskTestHelper} from "test/tasks/MultisigTask.t.sol";
+import {SafeTemplateTest} from "test/template/SafeTemplateTest.sol";
 
 struct PackedUserOperation {
     address sender;
@@ -41,15 +40,20 @@ interface IProxyAdmin {
     function isUpgrading() external view returns (bool);
 }
 
+contract EnableSafe4337ModuleHarness is EnableSafe4337Module {
+    function validateSafe(VmSafe.AccountAccess[] memory _accesses, address _safe) external view {
+        _validate(_accesses, new Action[](0), _safe);
+    }
+}
+
 /// @notice Runs the templates against the real Safes on a mainnet fork, in the order of the rollout.
-contract EnableSafe4337ModuleTest is Test {
+contract EnableSafe4337ModuleTest is SafeTemplateTest {
     uint256 constant FORK_BLOCK = 26729800;
 
-    IGnosisSafe constant L1PAO = IGnosisSafe(0x5a0Aae59D09fccBdDb6C6CcEB07B7279367C3d2A);
-    IGnosisSafe constant FOUNDATION = IGnosisSafe(0x847B5c174615B1B7fDF770882256e2D3E95b9D92);
-    IGnosisSafe constant COUNCIL = IGnosisSafe(0xc2819DC788505Aac350142A7A707BF9D03E3Bd03);
     IProxyAdmin constant PROXY_ADMIN = IProxyAdmin(0x543bA4AADBAb8f9025686Bd03993043599c6fB04);
     IModule constant MODULE = IModule(0x75cf11467937ce3F2f357CE24ffc3DBF8fD5c226);
+    address constant FALLBACK_HANDLER_141 = 0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99;
+    address constant SAFER_SAFES = 0xA8447329e52F64AED2bFc9E7a2506F7D369f483a;
     IEntryPoint constant ENTRY_POINT = IEntryPoint(0x0000000071727De22E5E9d8BAf0edAc6f37da032);
 
     /// @notice Typehash of the operation that the module makes Safes sign.
@@ -61,10 +65,6 @@ contract EnableSafe4337ModuleTest is Test {
     /// @notice Lane of the operations. Any other key is an independent lane.
     uint192 constant LANE = 141;
 
-    string constant SECURITY_COUNCIL_CONFIG = 'safeAddressString = "SecurityCouncil"\n';
-    string constant FOUNDATION_CONFIG = 'safeAddressString = "FoundationUpgradeSafe"\n';
-    string constant L1PAO_CONFIG =
-        'safeAddressString = "ProxyAdminOwner"\naddresses.ProxyAdminOwner = "0x5a0Aae59D09fccBdDb6C6CcEB07B7279367C3d2A"\n';
     string constant DISABLE_CONFIG =
         'moduleToDisable = "0x75cf11467937ce3F2f357CE24ffc3DBF8fD5c226"\npreviousModule = "0x0000000000000000000000000000000000000001"\n';
 
@@ -75,19 +75,13 @@ contract EnableSafe4337ModuleTest is Test {
     /// @notice After the rollout, the L1PAO executes an operation approved with contract signatures from its owners, and
     /// the Foundation executes one signed by its own owners. No Safe nonce moves. Then the module can be disabled.
     function test_rollout_succeeds() public {
-        _simulate(new UpgradeSafe(), string.concat(SECURITY_COUNCIL_CONFIG, 'targetVersion = "1.4.1"\n'));
+        _simulate(new UpgradeSafe(), string.concat(SECURITY_COUNCIL_CONFIG, TARGET_VERSION_CONFIG));
         _simulate(
             new MigrateToLiveness2(),
-            string.concat(
-                SECURITY_COUNCIL_CONFIG,
-                'addresses.saferSafes = "0xA8447329e52F64AED2bFc9E7a2506F7D369f483a"\n',
-                'addresses.currentLivenessModule = "0x0454092516c9A4d636d3CAfA1e82161376C8a748"\n',
-                "livenessModule.livenessResponsePeriod = 2592000\n",
-                'livenessModule.fallbackOwner = "0x847B5c174615B1B7fDF770882256e2D3E95b9D92"\n'
-            )
+            string.concat(SECURITY_COUNCIL_CONFIG, LIVENESS2_CONFIG, CURRENT_LIVENESS_MODULE_CONFIG)
         );
-        _simulate(new UpgradeSafe(), string.concat(L1PAO_CONFIG, 'targetVersion = "1.4.1"\n'));
-        _simulate(new EnableSafe4337Module(), L1PAO_CONFIG);
+        _simulate(new UpgradeSafe(), string.concat(L1PAO_CONFIG, TARGET_VERSION_CONFIG), FOUNDATION);
+        _simulate(new EnableSafe4337Module(), L1PAO_CONFIG, COUNCIL);
         _simulate(new EnableSafe4337Module(), FOUNDATION_CONFIG);
 
         uint256[3] memory nonces = [L1PAO.nonce(), FOUNDATION.nonce(), COUNCIL.nonce()];
@@ -120,7 +114,7 @@ contract EnableSafe4337ModuleTest is Test {
         assertEq(FOUNDATION.nonce(), nonces[1]);
         assertEq(COUNCIL.nonce(), nonces[2]);
 
-        _simulate(new DisableModule(), string.concat(DISABLE_CONFIG, L1PAO_CONFIG));
+        _simulate(new DisableModule(), string.concat(DISABLE_CONFIG, L1PAO_CONFIG), FOUNDATION);
         _simulate(new DisableModule(), string.concat(DISABLE_CONFIG, FOUNDATION_CONFIG));
         assertFalse(L1PAO.isModuleEnabled(address(MODULE)));
         assertFalse(FOUNDATION.isModuleEnabled(address(MODULE)));
@@ -128,33 +122,92 @@ contract EnableSafe4337ModuleTest is Test {
 
     /// @notice The L1PAO is on 1.3.0 until it runs UpgradeSafe.
     function test_safeOn130_reverts() public {
-        EnableSafe4337Module task = new EnableSafe4337Module();
-        string memory config = _writeConfig(L1PAO_CONFIG);
-        vm.expectRevert("EnableSafe4337Module: Safe is not on 1.4.1");
-        task.simulate(config);
-        MultisigTaskTestHelper.removeFile(config);
+        _assertRefused(new EnableSafe4337Module(), L1PAO_CONFIG, "EnableSafe4337Module: Safe is not on 1.4.1");
     }
 
     /// @notice Operations of the module would bypass a guard. The Security Council has one until it moves to SaferSafes.
     function test_safeWithGuard_reverts() public {
-        _simulate(new UpgradeSafe(), string.concat(SECURITY_COUNCIL_CONFIG, 'targetVersion = "1.4.1"\n'));
-
-        EnableSafe4337Module task = new EnableSafe4337Module();
-        string memory config = _writeConfig(SECURITY_COUNCIL_CONFIG);
-        vm.expectRevert("EnableSafe4337Module: Safe has a guard");
-        task.simulate(config);
-        MultisigTaskTestHelper.removeFile(config);
+        _simulate(new UpgradeSafe(), string.concat(SECURITY_COUNCIL_CONFIG, TARGET_VERSION_CONFIG));
+        _assertRefused(new EnableSafe4337Module(), SECURITY_COUNCIL_CONFIG, "EnableSafe4337Module: Safe has a guard");
     }
 
-    /// @notice Simulates a task, which leaves its changes on the fork.
-    function _simulate(MultisigTask _task, string memory _toml) internal {
-        string memory config = _writeConfig(_toml);
-        _task.simulate(config);
-        MultisigTaskTestHelper.removeFile(config);
+    function test_wrongModule_reverts() public {
+        vm.mockCall(
+            address(MODULE), abi.encodeCall(ISafe4337Module.SUPPORTED_ENTRYPOINT, ()), abi.encode(address(0xbad))
+        );
+        _assertRefused(new EnableSafe4337Module(), FOUNDATION_CONFIG, "EnableSafe4337Module: wrong EntryPoint");
     }
 
-    function _writeConfig(string memory _toml) internal returns (string memory) {
-        return MultisigTaskTestHelper.createTempTomlFile(_toml, "EnableSafe4337Module", _toml);
+    function test_unexpectedFallbackHandler_reverts() public {
+        _store(FOUNDATION, FALLBACK_HANDLER_SLOT, SAFER_SAFES);
+        _assertRefused(
+            new EnableSafe4337Module(), FOUNDATION_CONFIG, "EnableSafe4337Module: unexpected fallback handler"
+        );
+    }
+
+    /// @notice The task can't run twice, because the module is already the fallback handler.
+    function test_runTwice_reverts() public {
+        _simulate(new EnableSafe4337Module(), FOUNDATION_CONFIG);
+        _assertRefused(
+            new EnableSafe4337Module(), FOUNDATION_CONFIG, "EnableSafe4337Module: unexpected fallback handler"
+        );
+    }
+
+    /// @notice Each check of the validation fails if its value is wrong after the module is enabled.
+    function test_validateEnable_reverts() public {
+        EnableSafe4337ModuleHarness task = new EnableSafe4337ModuleHarness();
+        VmSafe.AccountAccess[] memory accesses = _simulate(task, FOUNDATION_CONFIG);
+        task.validateSafe(accesses, address(FOUNDATION));
+
+        uint256 snapshot = vm.snapshotState();
+        _store(FOUNDATION, _moduleSlot(address(MODULE)), SENTINEL_MODULES);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: wrong number of modules");
+
+        // The same number of modules, but in another order.
+        vm.revertToState(snapshot);
+        _store(FOUNDATION, _moduleSlot(SENTINEL_MODULES), SAFER_SAFES);
+        _store(FOUNDATION, _moduleSlot(SAFER_SAFES), address(MODULE));
+        _store(FOUNDATION, _moduleSlot(address(MODULE)), SENTINEL_MODULES);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: module not enabled");
+
+        // Another module instead of SaferSafes.
+        vm.revertToState(snapshot);
+        _store(FOUNDATION, _moduleSlot(address(MODULE)), address(COUNCIL));
+        _store(FOUNDATION, _moduleSlot(address(COUNCIL)), SENTINEL_MODULES);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: other modules changed");
+
+        vm.revertToState(snapshot);
+        _store(FOUNDATION, FALLBACK_HANDLER_SLOT, FALLBACK_HANDLER_141);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: wrong fallback handler");
+
+        // The L2 singleton of the same version.
+        vm.revertToState(snapshot);
+        _store(FOUNDATION, SINGLETON_SLOT, 0x29fcB43b46531BcA003ddC8FCB67FFE91900C762);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: singleton changed");
+
+        vm.revertToState(snapshot);
+        uint256 threshold = FOUNDATION.getThreshold();
+        vm.prank(address(FOUNDATION));
+        FOUNDATION.addOwnerWithThreshold(makeAddr("new owner"), threshold);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: owners changed");
+
+        vm.revertToState(snapshot);
+        vm.prank(address(FOUNDATION));
+        FOUNDATION.changeThreshold(threshold - 1);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: threshold changed");
+
+        vm.revertToState(snapshot);
+        _store(FOUNDATION, GUARD_SLOT, SAFER_SAFES);
+        _assertInvalid(task, accesses, "EnableSafe4337Module: guard changed");
+    }
+
+    function _assertInvalid(
+        EnableSafe4337ModuleHarness _task,
+        VmSafe.AccountAccess[] memory _accesses,
+        string memory _error
+    ) internal {
+        vm.expectRevert(bytes(_error));
+        _task.validateSafe(_accesses, address(FOUNDATION));
     }
 
     /// @notice Adds an owner that the test can sign with, and lowers the threshold so that its signature is enough.
