@@ -12,13 +12,16 @@ import {OPCMTaskBase} from "src/tasks/types/OPCMTaskBase.sol";
 import {SuperchainAddressRegistry} from "src/SuperchainAddressRegistry.sol";
 import {Action} from "src/libraries/MultisigTypes.sol";
 
-/// @notice Upgrades OP Stack chains through OPContractsManagerV2 10.0.0 (Upgrade 22).
-/// Supports: op-contracts/v10.0.0-rc.1 (OPContractsManagerV2 10.0.0)
-/// @dev Upgrades v9 chains to v10 and re-runs on v10 chains, whether or not they are migrated
+/// @notice Upgrades OP Stack chains through OPContractsManagerV2 11.0.3 (Upgrade 23).
+/// Supports: op-contracts/v11.0.0-rc.1 (OPContractsManagerV2 11.0.3)
+/// @dev Upgrades v10 chains to v11 and re-runs on v11 chains, whether or not they are migrated
 /// (INTEROP). Every run sets the chain's dispute games and respected game type from the config:
 /// it can disable SUPER_CANNON_KONA and rotate the respected game type, including a
 /// SUPER_PERMISSIONED fallback. On a migrated chain it re-initializes the interop set's
 /// shared DisputeGameFactory, AnchorStateRegistry, ETHLockbox and DelayedWETH.
+/// @dev Optionally sets a bridge hook on a chain's portal through `overrides.cfg.bridgeHook`:
+/// only on a portal without one, and never on a chain with a custom gas token, INTEROP or
+/// pre-Bedrock history. Leaving `bridgeHook` out keeps the portal's current hook.
 /// @dev ZK_DISPUTE_GAME is never enabled: the OPCM wires it to its bundled SP1 PLONK verifier, which
 /// relies on the BN254 curve (https://blog.ethereum.org/2026/12/06/bn254-security-warning).
 /// `_checkConfigFields` refuses `zkEnabled = true`, so every run leaves game 10 unregistered and
