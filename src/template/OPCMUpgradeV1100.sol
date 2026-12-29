@@ -43,6 +43,8 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
         // SUPER_CANNON_KONA prestate; zero iff SUPER_CANNON_KONA is disabled.
         Claim cannonKonaPrestate;
         uint256 chainId;
+        // StandardValidator codes this chain's run accepts. Include PORTAL-110 when the portal has a
+        // bridge hook after the upgrade, new or kept.
         string expectedValidationErrors;
         // 5 or 9; must be an enabled game. May differ from the live respected game type.
         uint32 startingRespectedGameType;
@@ -683,6 +685,7 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
             _validateWithdrawalDelays(chainId);
             _validateDelayedWETH(chainId);
             _validateLockbox(chainId);
+            _validateBridgeHook(chainId);
 
             string memory errors = _runStandardValidator(chainId, u, standardL1PAO, standardChallenger);
             string memory expErrors = u.expectedValidationErrors;
@@ -839,6 +842,20 @@ contract OPCMUpgradeV1100 is OPCMTaskBase {
             IETHLockboxView(lockbox).authorizedPortals(portal), "OPCMUpgradeV1100: portal not authorized on lockbox"
         );
         require(sysCfg.isFeatureEnabled(ETH_LOCKBOX), "OPCMUpgradeV1100: ETH_LOCKBOX feature not enabled");
+    }
+
+    /// @notice Checks the chain's bridge hook after the upgrade. A chain with a `bridgeHook` in its config
+    /// must have that hook set on its portal and bound to it. Any other chain keeps the hook it had.
+    function _validateBridgeHook(uint256 chainId) internal view {
+        address portal = superchainAddrRegistry.getAddress("OptimismPortalProxy", chainId);
+        address hook = upgrades[chainId].bridgeHook;
+        address portalHook = IOptimismPortalView(portal).bridgeHook();
+        if (hook == address(0)) {
+            require(portalHook == preUpgradeBridgeHook[chainId], "OPCMUpgradeV1100: bridge hook changed");
+            return;
+        }
+        require(portalHook == hook, "OPCMUpgradeV1100: bridge hook not set");
+        require(IComplianceModuleView(hook).portal() == portal, "OPCMUpgradeV1100: bridge hook bound to another portal");
     }
 
     /// @notice Runs the OPCM's StandardValidator for one chain and returns its error string.
