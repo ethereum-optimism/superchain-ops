@@ -15,13 +15,14 @@ import {AccountAccessParser} from "src/libraries/AccountAccessParser.sol";
 
 /// @notice Safe's official migration contract. Its functions only work through a delegatecall from the Safe.
 interface ISafeMigration {
+    function SAFE_L2_SINGLETON() external view returns (address);
     function migrateWithFallbackHandler() external;
     function migrateL2WithFallbackHandler() external;
 }
 
 /// @notice Upgrades a Safe to `targetVersion` and sets the fallback handler of that version. Nothing else changes: the
-/// owners, threshold, modules and guard stay the same. The config sets `safeAddressString` and `targetVersion`.
-/// To support a new version, add its addresses to `_loadTargetVersion`, and the singletons and handlers it upgrades from.
+/// owners, threshold, modules and guard stay the same. The config sets the Safe, `targetVersion`, and the official singleton
+/// and fallback handler of that version. To support a new version, add its migration contract to `_safeMigration`.
 contract UpgradeSafe is SimpleTaskBase {
     using stdToml for string;
     using LibString for string;
@@ -29,17 +30,6 @@ contract UpgradeSafe is SimpleTaskBase {
 
     /// @notice The same contract that OPCMTaskBase uses. The upgrade must be a delegatecall, to change the Safe's storage.
     address public constant MULTICALL3_DELEGATECALL_ADDRESS = 0x93dc480940585D9961bfcEab58124fFD3d60f76a;
-
-    /// @notice Official Safe 1.3.0 singletons. There are two deployments of each one, and both are in use.
-    /// https://github.com/safe-global/safe-deployments/tree/main/src/assets/v1.3.0
-    address public constant SAFE_SINGLETON_130 = 0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552;
-    address public constant SAFE_SINGLETON_130_EIP155 = 0x69f4D1788e39c87893C980c06EdF4b7f686e2938;
-    address public constant SAFE_L2_SINGLETON_130 = 0x3E5c63644E683549055b9Be8653de26E0B4CD36E;
-    address public constant SAFE_L2_SINGLETON_130_EIP155 = 0xfb1bffC9d739B8D520DaF37dF666da4C687191EA;
-
-    /// @notice Official Safe 1.3.0 fallback handlers, also with two deployments.
-    address public constant FALLBACK_HANDLER_130 = 0xf48f2B2d2a534e402487b3ee7C18c33Aec0Fe5e4;
-    address public constant FALLBACK_HANDLER_130_EIP155 = 0x017062a1dE2FE6b99BE3d9d37841FeD19F573804;
 
     /// @notice Storage slot of the singleton, which is the implementation of the Safe.
     bytes32 internal constant SINGLETON_SLOT = bytes32(0);
@@ -54,10 +44,7 @@ contract UpgradeSafe is SimpleTaskBase {
     string public targetVersion;
     ISafeMigration public safeMigration;
 
-    /// @notice Whether the Safe uses the L2 singleton, which emits extra events. The upgrade keeps the same variant.
-    bool public isL2Singleton;
-
-    /// @notice Official contracts of the target version that the Safe must use after the upgrade.
+    /// @notice Contracts that the Safe must use after the upgrade. The singleton can be the standard or the L2 one.
     address public newSingleton;
     address public newFallbackHandler;
 
@@ -86,18 +73,16 @@ contract UpgradeSafe is SimpleTaskBase {
         string memory toml = vm.readFile(_taskConfigFilePath);
         _safeAddressString = toml.readString(".safeAddressString");
 
-        address singleton = _loadAddress(_rootSafe, SINGLETON_SLOT);
-        isL2Singleton = singleton == SAFE_L2_SINGLETON_130 || singleton == SAFE_L2_SINGLETON_130_EIP155;
-        require(
-            isL2Singleton || singleton == SAFE_SINGLETON_130 || singleton == SAFE_SINGLETON_130_EIP155,
-            "UpgradeSafe: unsupported current singleton"
-        );
+        targetVersion = toml.readString(".targetVersion");
+        safeMigration = _safeMigration(targetVersion);
+        newSingleton = simpleAddrRegistry.get("newSingleton");
+        newFallbackHandler = simpleAddrRegistry.get("newFallbackHandler");
 
-        // The upgrade replaces the fallback handler. Functions of a custom handler would be lost.
-        address fallbackHandler = _loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT);
+        require(!IGnosisSafe(_rootSafe).VERSION().eq(targetVersion), "UpgradeSafe: already on the target version");
+        // The upgrade replaces the fallback handler. A module that is also the handler, as Safe's 4337 module, would break.
         require(
-            fallbackHandler == FALLBACK_HANDLER_130 || fallbackHandler == FALLBACK_HANDLER_130_EIP155,
-            "UpgradeSafe: unsupported current fallback handler"
+            !IGnosisSafe(_rootSafe).isModuleEnabled(_loadAddress(_rootSafe, FALLBACK_HANDLER_SLOT)),
+            "UpgradeSafe: the fallback handler is a module"
         );
 
         address guard = _loadAddress(_rootSafe, GUARD_SLOT);
@@ -105,18 +90,13 @@ contract UpgradeSafe is SimpleTaskBase {
             require(guard == simpleAddrRegistry.get("LivenessGuard"), "UpgradeSafe: unsupported guard");
             _livenessGuardOwners = IGnosisSafe(_rootSafe).getOwners();
         }
-
-        _loadTargetVersion(toml.readString(".targetVersion"));
-        vm.label(address(safeMigration), "SafeMigration");
-        vm.label(newSingleton, "NewSafeSingleton");
-        vm.label(newFallbackHandler, "NewFallbackHandler");
     }
 
     /// @notice Upgrades the Safe with a single delegatecall.
     function _build(address) internal override {
         Address.functionDelegateCall(
             address(safeMigration),
-            isL2Singleton
+            newSingleton == safeMigration.SAFE_L2_SINGLETON()
                 ? abi.encodeCall(ISafeMigration.migrateL2WithFallbackHandler, ())
                 : abi.encodeCall(ISafeMigration.migrateWithFallbackHandler, ()),
             "UpgradeSafe: upgrade failed"
@@ -147,25 +127,18 @@ contract UpgradeSafe is SimpleTaskBase {
         return _livenessGuardOwners;
     }
 
+    /// @notice Returns Safe's official migration contract for a version. Each one can only upgrade to its own version.
+    /// The Safe delegatecalls it, so the address is set here, where it is reviewed once, and not in the task config.
+    function _safeMigration(string memory _version) internal pure returns (ISafeMigration) {
+        // Same address on mainnet and Sepolia.
+        // https://github.com/safe-global/safe-deployments/blob/main/src/assets/v1.4.1/safe_migration.json
+        if (_version.eq("1.4.1")) return ISafeMigration(0x526643F69b81B008F46d95CD5ced5eC0edFFDaC6);
+        revert("UpgradeSafe: unsupported target version");
+    }
+
     /// @notice Reads an address from a storage slot of the Safe.
     function _loadAddress(address _safe, bytes32 _slot) internal view returns (address) {
         return address(uint160(uint256(vm.load(_safe, _slot))));
-    }
-
-    /// @notice Sets the official contracts of a version. The Safe delegatecalls the migration contract, so the addresses
-    /// are set here, where they are reviewed once, and not in the task config.
-    function _loadTargetVersion(string memory _version) internal {
-        targetVersion = _version;
-        if (_version.eq("1.4.1")) {
-            // Same addresses on mainnet and Sepolia.
-            // https://github.com/safe-global/safe-deployments/tree/main/src/assets/v1.4.1
-            safeMigration = ISafeMigration(0x526643F69b81B008F46d95CD5ced5eC0edFFDaC6);
-            newSingleton =
-                isL2Singleton ? 0x29fcB43b46531BcA003ddC8FCB67FFE91900C762 : 0x41675C099F32341bf84BFc5382aF534df5C7461a;
-            newFallbackHandler = 0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99;
-        } else {
-            revert("UpgradeSafe: unsupported target version");
-        }
     }
 
     /// ==================================================

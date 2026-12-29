@@ -27,7 +27,8 @@ abstract contract SafeTemplateTest is Test {
     string constant FOUNDATION_CONFIG = 'safeAddressString = "FoundationUpgradeSafe"\n';
     string constant L1PAO_CONFIG =
         'safeAddressString = "ProxyAdminOwner"\naddresses.ProxyAdminOwner = "0x5a0Aae59D09fccBdDb6C6CcEB07B7279367C3d2A"\n';
-    string constant TARGET_VERSION_CONFIG = 'targetVersion = "1.4.1"\n';
+    string constant TARGET_VERSION_CONFIG =
+        'targetVersion = "1.4.1"\naddresses.newSingleton = "0x41675C099F32341bf84BFc5382aF534df5C7461a"\naddresses.newFallbackHandler = "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99"\n';
     string constant LIVENESS2_CONFIG =
         'addresses.saferSafes = "0xA8447329e52F64AED2bFc9E7a2506F7D369f483a"\nlivenessModule.livenessResponsePeriod = 2592000\nlivenessModule.fallbackOwner = "0x847B5c174615B1B7fDF770882256e2D3E95b9D92"\n';
     string constant CURRENT_LIVENESS_MODULE_CONFIG =

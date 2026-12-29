@@ -31,6 +31,8 @@ contract UpgradeSafeHarness is UpgradeSafe {
 }
 
 contract RevertingMigration {
+    address public constant SAFE_L2_SINGLETON = address(0);
+
     function migrateWithFallbackHandler() external pure {
         revert("migration error");
     }
@@ -101,26 +103,27 @@ contract UpgradeSafeTest is SafeTemplateTest {
         assertEq(L1PAO.VERSION(), "1.4.1");
     }
 
-    /// @notice A Safe on the L2 singleton and the other deployment of the handler, as the Safes on Sepolia, stays on the
-    /// L2 variant.
+    /// @notice The config can set the L2 singleton, which the Safes on Sepolia use.
     function test_l2Singleton_succeeds() public {
-        UpgradeSafe task = new UpgradeSafe();
-        _store(COUNCIL, SINGLETON_SLOT, task.SAFE_L2_SINGLETON_130_EIP155());
-        _store(COUNCIL, FALLBACK_HANDLER_SLOT, task.FALLBACK_HANDLER_130_EIP155());
-
-        _simulate(task, councilConfig);
-
-        assertTrue(task.isL2Singleton());
+        _simulate(
+            new UpgradeSafe(),
+            string.concat(
+                SECURITY_COUNCIL_CONFIG,
+                'targetVersion = "1.4.1"\n',
+                'addresses.newSingleton = "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762"\n',
+                'addresses.newFallbackHandler = "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99"\n'
+            )
+        );
         assertEq(_load(COUNCIL, SINGLETON_SLOT), 0x29fcB43b46531BcA003ddC8FCB67FFE91900C762);
     }
 
     /// @notice The task can't run twice.
     function test_alreadyUpgraded_reverts() public {
         _simulate(new UpgradeSafe(), councilConfig);
-        _assertRefused(new UpgradeSafe(), councilConfig, "UpgradeSafe: unsupported current singleton");
+        _assertRefused(new UpgradeSafe(), councilConfig, "UpgradeSafe: already on the target version");
     }
 
-    /// @notice The template only accepts versions that it has the official contracts for.
+    /// @notice The template only accepts versions that it has an official migration contract for.
     function test_unsupportedVersion_reverts() public {
         _assertRefused(
             new UpgradeSafe(),
@@ -129,9 +132,10 @@ contract UpgradeSafeTest is SafeTemplateTest {
         );
     }
 
-    function test_customFallbackHandler_reverts() public {
-        _store(COUNCIL, FALLBACK_HANDLER_SLOT, address(SAFER_SAFES));
-        _assertRefused(new UpgradeSafe(), councilConfig, "UpgradeSafe: unsupported current fallback handler");
+    /// @notice Safe's 4337 module is both a module and the fallback handler, so the upgrade would break it.
+    function test_moduleAsFallbackHandler_reverts() public {
+        _store(COUNCIL, FALLBACK_HANDLER_SLOT, address(LIVENESS_MODULE));
+        _assertRefused(new UpgradeSafe(), councilConfig, "UpgradeSafe: the fallback handler is a module");
     }
 
     function test_unknownGuard_reverts() public {
