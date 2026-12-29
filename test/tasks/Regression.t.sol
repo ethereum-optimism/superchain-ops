@@ -17,6 +17,7 @@ import {MultisigTaskTestHelper} from "test/tasks/MultisigTask.t.sol";
 import {TransferL2PAOFromL1} from "src/template/TransferL2PAOFromL1.sol";
 import {TransferOwners} from "src/template/TransferOwners.sol";
 import {DisableModule} from "src/template/DisableModule.sol";
+import {MigrateToLiveness2} from "src/template/MigrateToLiveness2.sol";
 import {TransferL2PAOFromL1ToEOA} from "src/template/TransferL2PAOFromL1ToEOA.sol";
 import {Action} from "src/libraries/MultisigTypes.sol";
 import {SetDisputeGameImpl} from "src/template/SetDisputeGameImpl.sol";
@@ -39,6 +40,7 @@ import {OPCMUpgradeV900} from "src/template/OPCMUpgradeV900.sol";
 import {OPCMMigrateV900} from "src/template/OPCMMigrateV900.sol";
 import {OPCMUpgradeV1000} from "src/template/OPCMUpgradeV1000.sol";
 import {OPCMMigrateV1000} from "src/template/OPCMMigrateV1000.sol";
+import {UpgradeSafe} from "src/template/UpgradeSafe.sol";
 
 /// @notice Ensures that simulating the task consistently produces the same call data and data to sign.
 /// This guarantees determinism if a bug is introduced in the task logic, the call data or data to sign
@@ -733,6 +735,60 @@ contract RegressionTest is Test {
         assertEq(keccak256(bytes(dataToSign)), keccak256(bytes(expectedDataToSign)));
         _assertDataToSignSingleMultisig(
             rootSafe, rootSafeCalldata, expectedDataToSign, rootSafeNonce, MULTICALL3_ADDRESS
+        );
+    }
+
+    /// @notice Expected call data and data to sign of the MigrateToLiveness2 template at block 26729800 on mainnet, encoded
+    /// independently with cast and the Safe's encodeTransactionData. Simulate from the task directory
+    /// (test/tasks/example/eth/053-migrate-to-liveness-2) with:
+    /// SIMULATE_WITHOUT_LEDGER=1 just --dotenv-path "$(pwd)/.env" --justfile ../../../../../src/justfile simulate
+    function testRegressionCallDataMatches_MigrateToLiveness2() public {
+        address rootSafe = address(0xc2819DC788505Aac350142A7A707BF9D03E3Bd03); // SecurityCouncil
+        string memory taskConfigFilePath = "test/tasks/example/eth/053-migrate-to-liveness-2/config.toml";
+        string memory expectedCallData =
+            "0x174dea71000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000016000000000000000000000000000000000000000000000000000000000000002400000000000000000000000000000000000000000000000000000000000000340000000000000000000000000c2819dc788505aac350142a7a707bf9d03e3bd030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000024e19a9dd9000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c2819dc788505aac350142a7a707bf9d03e3bd030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000024610b5925000000000000000000000000a8447329e52f64aed2bfc9e7a2506f7d369f483a00000000000000000000000000000000000000000000000000000000000000000000000000000000a8447329e52f64aed2bfc9e7a2506f7d369f483a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000004405ccf6060000000000000000000000000000000000000000000000000000000000278d00000000000000000000000000847b5c174615b1b7fdf770882256e2d3e95b9d9200000000000000000000000000000000000000000000000000000000000000000000000000000000c2819dc788505aac350142a7a707bf9d03e3bd030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000044e009cfde000000000000000000000000a8447329e52f64aed2bfc9e7a2506f7d369f483a0000000000000000000000000454092516c9a4d636d3cafa1e82161376c8a74800000000000000000000000000000000000000000000000000000000";
+
+        MultisigTask multisigTask = new MigrateToLiveness2();
+
+        address[] memory allSafes = MultisigTaskTestHelper.getAllSafes(rootSafe);
+        (Action[] memory actions, uint256[] memory allOriginalNonces) =
+            _setupAndSimulate(taskConfigFilePath, 26729800, "mainnet", multisigTask, allSafes);
+
+        bytes memory rootSafeCalldata =
+            _assertCallDataMatches(multisigTask, actions, allSafes, allOriginalNonces, expectedCallData);
+
+        string memory expectedDataToSign =
+            "0x1901df53d510b56e539b90b369ef08fce3631020fbf921e3136ea5f8747c20bce96716dcb489467e77648cfef08b32ddde24e0f54219287a5dd2ee3ba1aed21801fc";
+        _assertDataToSignSingleMultisig(
+            rootSafe, rootSafeCalldata, expectedDataToSign, allOriginalNonces[0], MULTICALL3_ADDRESS
+        );
+    }
+
+    /// @notice Expected call data and data to sign generated by manually running the UpgradeSafe template at block 26728864 on mainnet using script:
+    /// forge script src/template/UpgradeSafe.sol --sig "simulate(string)" test/tasks/example/eth/052-upgrade-safe/config.toml --rpc-url mainnet --fork-block-number 26728864 -vv
+    function testRegressionCallDataMatches_UpgradeSafe() public {
+        address rootSafe = address(0xc2819DC788505Aac350142A7A707BF9D03E3Bd03); // SecurityCouncil
+        string memory taskConfigFilePath = "test/tasks/example/eth/052-upgrade-safe/config.toml";
+        string memory expectedCallData =
+            "0x82ad56cb000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000526643f69b81b008f46d95cd5ced5ec0edffdac6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000004ed007fc600000000000000000000000000000000000000000000000000000000";
+
+        UpgradeSafe multisigTask = new UpgradeSafe();
+
+        address[] memory allSafes = MultisigTaskTestHelper.getAllSafes(rootSafe);
+        (Action[] memory actions, uint256[] memory allOriginalNonces) =
+            _setupAndSimulate(taskConfigFilePath, 26728864, "mainnet", multisigTask, allSafes);
+
+        bytes memory rootSafeCalldata =
+            _assertCallDataMatches(multisigTask, actions, allSafes, allOriginalNonces, expectedCallData);
+
+        string memory expectedDataToSign =
+            "0x1901df53d510b56e539b90b369ef08fce3631020fbf921e3136ea5f8747c20bce9673bb39571a0f41e741037ce92e1252adafc4b1785684c9dd51517c0a5ff0f7d65";
+        _assertDataToSignSingleMultisig(
+            rootSafe,
+            rootSafeCalldata,
+            expectedDataToSign,
+            allOriginalNonces[0],
+            multisigTask.MULTICALL3_DELEGATECALL_ADDRESS()
         );
     }
 

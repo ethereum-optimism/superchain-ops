@@ -4,6 +4,7 @@ pragma solidity ^0.8.15;
 import {SimpleTaskBase} from "src/tasks/types/SimpleTaskBase.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {stdToml} from "forge-std/StdToml.sol";
+import {IGnosisSafe} from "@base-contracts/script/universal/IGnosisSafe.sol";
 import {LibString} from "@solady/utils/LibString.sol";
 import {Action, TemplateConfig, TaskType, TaskPayload, SafeData} from "src/libraries/MultisigTypes.sol";
 
@@ -46,14 +47,21 @@ contract MigrateToLiveness2 is SimpleTaskBase {
 
     string internal _safeAddressString;
 
+    /// @notice Whether the Safe has the LivenessGuard, which still runs around the transaction that removes it.
+    bool internal _hasLivenessGuard;
+
+    /// @notice Returns the storage write permissions required for this task. The Safe itself is always allowed.
     function _taskStorageWrites() internal view override returns (string[] memory) {
-        string[] memory writes = new string[](2);
-        writes[0] = _safeAddressString; // Safe being modified (enableModule, etc.)
-        writes[1] = "saferSafes"; // SaferSafes contract (configureLivenessModule)
+        string[] memory writes = new string[](_hasLivenessGuard ? 2 : 1);
+        writes[0] = "saferSafes"; // SaferSafes contract (configureLivenessModule)
+        if (_hasLivenessGuard) writes[1] = "LivenessGuard"; // It records who signed each transaction
         return writes;
     }
 
-    function _getCodeExceptions() internal view override returns (address[] memory) {}
+    /// @notice The LivenessGuard stores the owners of the Safe, which are EOAs, during the transaction.
+    function _getCodeExceptions() internal view override returns (address[] memory exceptions_) {
+        if (_hasLivenessGuard) exceptions_ = IGnosisSafe(multisig).getOwners();
+    }
 
     function safeAddressString() public view override returns (string memory) {
         return _safeAddressString;
@@ -112,6 +120,15 @@ contract MigrateToLiveness2 is SimpleTaskBase {
             require(address(currentLivenessModule).code.length > 0, "Current LivenessModule does not have code");
         }
         require(livenessResponsePeriod > 0, "Liveness response period must be greater than 0");
+
+        // The old LivenessModule depends on the LivenessGuard, so it can't stay enabled without it.
+        bytes32 guardSlot = 0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8;
+        address guard = address(uint160(uint256(vm.load(multisig, guardSlot))));
+        _hasLivenessGuard = guard != address(0) && guard == simpleAddrRegistry.get("LivenessGuard");
+        require(
+            !_hasLivenessGuard || currentLivenessModule != address(0),
+            "currentLivenessModule must be set for a Safe with the LivenessGuard"
+        );
     }
 
     function _build(address) internal override {
