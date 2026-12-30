@@ -40,7 +40,9 @@ Status: [EXECUTED](https://etherscan.io/tx/0x<hash>)
 1. **Map each task to its execution tx hash.** The requester usually provides
    them (e.g. "056 → 0xabc…"). Match by the leading task number. If a mapping is
    ambiguous, ask rather than guess — a wrong tx link on a governance task is a
-   correctness bug.
+   correctness bug. If the task's `config.toml` has a `lane`, also check that
+   `success` is `true` in the `UserOperationEvent` of the transaction. The
+   transaction succeeds even if the task failed.
 2. **Find each task directory:** `src/tasks/<network>/<###>-<name>/README.md`.
    (`ls src/tasks/eth | grep '^056'`.)
 3. **Edit the status line** per the convention above for each task.

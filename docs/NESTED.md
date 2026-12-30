@@ -4,6 +4,8 @@ This document provides instructions for signing and executing transactions on **
 
 For single safe operations (root safe only), please use [SINGLE.md](./SINGLE.md) instead.
 
+If the task's `config.toml` has a `lane`, please also read [LANES.md](./LANES.md).
+
 - [Approving the transaction](#approving-the-transaction)
    - [1. Update repo:](#1-update-repo)
    - [2. Setup Ledger](#2-setup-ledger)

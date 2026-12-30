@@ -165,6 +165,7 @@ The `docs/` directory is the source of truth for detailed workflows:
 | [`docs/NEW_TEMPLATE_GUIDE.md`](docs/NEW_TEMPLATE_GUIDE.md) | Creating a new template |
 | [`docs/SINGLE.md`](docs/SINGLE.md) | Single-safe execution workflow |
 | [`docs/NESTED.md`](docs/NESTED.md) | Nested-safe execution workflow |
+| [`docs/LANES.md`](docs/LANES.md) | Lane tasks, which can be signed and executed in any order |
 | [`docs/SINGLE-VALIDATION.md`](docs/SINGLE-VALIDATION.md) | Validation patterns for single-safe operations |
 | [`docs/NESTED-VALIDATION.md`](docs/NESTED-VALIDATION.md) | Validation patterns for nested-safe operations |
 
