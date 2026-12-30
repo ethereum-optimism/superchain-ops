@@ -59,6 +59,13 @@ abstract contract StateOverrideManager is CommonBase {
         }
     }
 
+    /// @notice Add a state override to the user-defined ones.
+    function _addStateOverride(address target, bytes32 slot, bytes32 value) internal {
+        Simulation.StateOverride storage stateOverride = _stateOverrides.push();
+        stateOverride.contractAddress = target;
+        stateOverride.overrides.push(Simulation.StorageOverride({key: slot, value: value}));
+    }
+
     /// @notice Get the nonce for a Safe, preferring overridden values if available.
     /// Checks if nonce is overridden in the state overrides, otherwise gets from contract.
     /// An important part of this function is to perform nonce safety checks. It ensures that

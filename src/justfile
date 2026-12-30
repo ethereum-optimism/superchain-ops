@@ -432,6 +432,17 @@ execute:
     ${SIGNATURES} \
     "[]"
 
+  # When the operation of a lane task fails, the transaction still succeeds: only the EntryPoint's event reports it.
+  if yq -e '.lane' $config_path > /dev/null 2>&1; then
+    event=$(cast sig-event "UserOperationEvent(bytes32,address,address,uint256,bool,uint256,uint256)")
+    receipt=${root_dir}/broadcast/${script_name}.sol/$(cast chain-id --rpc-url ${ETH_RPC_URL})/execute-latest.json
+    if ! jq -e --arg event "$event" '.receipts[].logs[] | select(.topics[0] == $event) | .data[129:130] == "1"' "$receipt" > /dev/null; then
+      echo "❌ The task FAILED, or its result can't be read: check UserOperationEvent in the transaction. If it failed, sign it again with the next sequence."
+      exit 1
+    fi
+    echo "✅ The task was executed."
+  fi
+
 # Helper functions - internal use only
 _get-network-from-task-path TASK_PATH:
     #!/usr/bin/env bash

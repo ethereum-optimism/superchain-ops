@@ -16,6 +16,7 @@ import {IGnosisSafe, Enum} from "@base-contracts/script/universal/IGnosisSafe.so
 
 import {AccountAccessParser} from "src/libraries/AccountAccessParser.sol";
 import {GnosisSafeHashes} from "src/libraries/GnosisSafeHashes.sol";
+import {PackedUserOperation, SafeOperation} from "src/libraries/SafeOperation.sol";
 import {Action, TemplateConfig, TaskType, TaskPayload, SafeData} from "src/libraries/MultisigTypes.sol";
 import {StateOverrideManager} from "src/tasks/StateOverrideManager.sol";
 import {Utils} from "src/libraries/Utils.sol";
@@ -56,6 +57,10 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
     /// packs `superchainConfig` with `minBaseFee`). Populated from the task's
     /// `[storageCodeExceptions]` config section.
     mapping(address => mapping(bytes32 => bool)) internal _storageCodeExceptions;
+
+    /// @notice Period in which a lane task can be executed, in unix seconds. `_validUntil` is zero for other tasks.
+    uint48 private _validAfter;
+    uint48 private _validUntil;
 
     /// @notice Snapshot of the chain state before the tasks transaction is executed.
     uint256 private _preExecutionSnapshot;
@@ -112,6 +117,7 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         (TaskPayload memory payload,) = _taskSetup(taskConfigFilePath, _childSafes);
         // TODO: blmalone add test for this.
         require(payload.safes.length > 1, "MultisigTask: approve call must have at least 1 child safe.");
+        require(!isLaneTask(), "MultisigTask: lane tasks are approved with signatures only");
         uint256 childSafeIndex = 0;
         executeTaskStep(signatures, payload, childSafeIndex);
         address approvalSafe = payload.safes[childSafeIndex];
@@ -127,6 +133,8 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         public
         returns (VmSafe.AccountAccess[] memory, bytes32 txHash_)
     {
+        if (isLaneTask()) return _executeLaneTask(signatures, payload);
+
         SafeData memory safeData = Utils.getSafeData(payload, executionSafeIdx);
         txHash_ = getHash(safeData.callData, safeData.safe, 0, safeData.nonce, payload.safes);
 
@@ -186,6 +194,11 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
     /// ==================================================
     /// ============== Public Misc Functions =============
     /// ==================================================
+
+    /// @notice Returns true if the task runs in a lane (config key `lane`) instead of with the nonces of the safes.
+    function isLaneTask() public view returns (bool) {
+        return _validUntil != 0;
+    }
 
     /// @notice Returns the allowed storage accesses.
     function getAllowedStorageAccess() public view returns (address[] memory) {
@@ -256,10 +269,7 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         uint256 originalNonce,
         address[] memory allSafes
     ) public view returns (bytes32) {
-        address multicallAddress = _getMulticallAddress(safe, allSafes);
-        return keccak256(
-            GnosisSafeHashes.getEncodedTransactionData(safe, callData, value, originalNonce, multicallAddress)
-        );
+        return keccak256(_getDataToSign(callData, safe, value, originalNonce, allSafes));
     }
 
     /// @notice Get the safe address string from the config file. If the string is not found, use the value from the template.
@@ -309,7 +319,14 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
             );
         }
 
-        require(IGnosisSafe(rootSafe).nonce() == originalRootSafeNonce + 1, "MultisigTask: nonce not incremented");
+        if (isLaneTask()) {
+            require(
+                accountAccesses.getStateDiffFor(rootSafe, false).length == 0,
+                "MultisigTask: lane tasks can't change the root safe"
+            );
+        } else {
+            require(IGnosisSafe(rootSafe).nonce() == originalRootSafeNonce + 1, "MultisigTask: nonce not incremented");
+        }
 
         _validate(accountAccesses, actions, rootSafe);
 
@@ -381,8 +398,9 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         require(payload.calldatas.length > 0, "MultisigTask: no calldatas provided");
         Utils.validateSafesOrder(payload.safes);
 
-        // For nested calls, validate that each predecessor contains the hash of its successor
-        if (payload.calldatas.length > 1) {
+        // For nested calls, validate that each predecessor contains the hash of its successor.
+        // In a lane there is no approveHash call: the child safe signs the root safe's data itself.
+        if (payload.calldatas.length > 1 && !isLaneTask()) {
             for (uint256 i = 0; i < payload.calldatas.length - 1; i++) {
                 bytes memory predecessorCalldata = payload.calldatas[i];
                 bytes memory successorCalldata = payload.calldatas[i + 1];
@@ -573,6 +591,56 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         }
     }
 
+    /// @notice Executes the root safe's operation through the EntryPoint. The child safes send no transaction:
+    /// their owners' signatures are in the operation.
+    function _executeLaneTask(bytes memory signatures, TaskPayload memory payload)
+        private
+        returns (VmSafe.AccountAccess[] memory accountAccesses_, bytes32 txHash_)
+    {
+        SafeData memory root = Utils.getSafeData(payload, payload.safes.length - 1);
+        bytes memory dataToSign = _getDataToSign(root.callData, root.safe, 0, root.nonce, payload.safes);
+        txHash_ = keccak256(dataToSign);
+
+        // No signatures means we are simulating.
+        if (signatures.length == 0) {
+            address[] memory owners = IGnosisSafe(root.safe).getOwners();
+            for (uint256 i = 0; i < owners.length; i++) {
+                vm.prank(owners[i]);
+                IGnosisSafe(root.safe).approveHash(txHash_);
+            }
+            signatures = _prepareSignatures(root.safe, txHash_);
+        } else if (isNestedSafe(root.safe)) {
+            signatures = SafeOperation.packContractSignatures(root.safe, dataToSign, signatures);
+        } else {
+            signatures = SafeOperation.selectSignatures(root.safe, txHash_, signatures);
+        }
+        PackedUserOperation[] memory ops = _buildLaneOperation(root, payload.safes, signatures);
+
+        // Snapshot state before executing the transaction. After validation, we revert to this snapshot.
+        _preExecutionSnapshot = vm.snapshotState();
+        vm.startStateDiffRecording();
+        vm.recordLogs();
+        if (_isBroadcastContext()) {
+            vm.broadcast();
+        }
+        // The fees are zero, but the EntryPoint still needs a beneficiary that accepts ETH.
+        SafeOperation.ENTRY_POINT.handleOps{gas: SafeOperation.TRANSACTION_GAS_LIMIT}(ops, payable(root.safe));
+        accountAccesses_ = vm.stopAndReturnStateDiff();
+
+        // The EntryPoint doesn't revert when the operation fails, it only reports it in an event.
+        require(SafeOperation.isSuccessful(vm.getRecordedLogs()), "MultisigTask: execute failed");
+    }
+
+    /// @notice Builds the operation of the root safe, with the given signatures.
+    function _buildLaneOperation(SafeData memory root, address[] memory allSafes, bytes memory signatures)
+        private
+        view
+        returns (PackedUserOperation[] memory)
+    {
+        address target = _getMulticallAddress(root.safe, allSafes);
+        return SafeOperation.build(root.safe, target, root.callData, root.nonce, _validAfter, _validUntil, signatures);
+    }
+
     /// @notice To show the full transaction trace in Tenderly, we build custom calldata
     /// that shows both the child multisig approving the hash, as well as the root safe
     /// executing the task. This is only used when simulating a nested multisig and a nested-nested multisig.
@@ -626,6 +694,10 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         (TaskPayload memory payload, Action[] memory actions) = _taskSetup(_taskConfigFilePath, _childSafes);
         uint256 rootSafeIndex = payload.safes.length - 1;
         rootSafe = payload.safes[rootSafeIndex];
+        require(
+            _isSimulate || _signatures.length > 0 || !isLaneTask(),
+            "MultisigTask: lane tasks need signatures to execute"
+        );
         (VmSafe.AccountAccess[] memory accountAccesses, bytes32 txHash) =
             executeTaskStep(_signatures, payload, rootSafeIndex);
 
@@ -680,6 +752,26 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         return multicallTarget;
     }
 
+    /// @notice Returns the EIP-712 data whose hash the owners of the given safe sign.
+    function _getDataToSign(
+        bytes memory callData,
+        address safe,
+        uint256 value,
+        uint256 originalNonce,
+        address[] memory allSafes
+    ) internal view returns (bytes memory) {
+        if (!isLaneTask()) {
+            address multicallAddress = _getMulticallAddress(safe, allSafes);
+            return GnosisSafeHashes.getEncodedTransactionData(safe, callData, value, originalNonce, multicallAddress);
+        }
+        if (safe != allSafes[allSafes.length - 1]) {
+            // `callData` is the data of the root safe, which a child safe signs as a message.
+            return SafeOperation.MODULE.encodeMessageDataForSafe(safe, callData);
+        }
+        PackedUserOperation[] memory ops = _buildLaneOperation(SafeData(safe, callData, originalNonce), allSafes, "");
+        return SafeOperation.encode(ops[0], _validAfter, _validUntil);
+    }
+
     /// @notice Creates calldata for a safe to pre-approve a transaction that will be
     /// executed by a safe higher in the hierarchy chain.
     function _generateApproveCalldata(
@@ -689,6 +781,8 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         uint256 _originalNonce,
         address[] memory allSafes
     ) internal view returns (bytes memory) {
+        // In a lane, the child safe signs the data of its parent instead of approving its hash onchain.
+        if (isLaneTask()) return _getDataToSign(_data, _safe, _value, _originalNonce, allSafes);
         bytes32 hash = getHash(_data, _safe, _value, _originalNonce, allSafes);
         return _generateApproveHashCalldata(_safe, hash, _value);
     }
@@ -815,8 +909,54 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
                 if (owners[j].code.length > 0) _getNonceOrOverride(owners[j], _taskConfigFilePath); // Nonce safety checks performed for each owner that is a safe.
             }
         }
+        string memory toml = vm.readFile(_taskConfigFilePath);
+        if (toml.keyExists(".lane")) {
+            allOriginalNonces_[_allSafes.length - 1] = _setUpLane(toml, _allSafes[_allSafes.length - 1]);
+        }
         // We must do this after setting the nonces above. It allows us to make sure we're reading the correct network state when setting the nonces.
         _applyStateOverrides(); // Applies '_stateOverrides' to the current state.
+    }
+
+    /// @notice Reads the lane of the task from its config and returns the nonce of its operation. Config keys:
+    ///   lane = "u19-ink"         # Tasks with different lanes can be executed in any order.
+    ///   validUntil = 1798761600  # The task can't be executed after this time. Normally 21 days after it is ready to sign.
+    ///   validAfter = 1796083200  # Optional: nor before this time.
+    ///   sequence = 1             # Optional: place in the lane, from 0. For tasks that run after another, like a rollback.
+    function _setUpLane(string memory toml, address rootSafe) private returns (uint256 nonce_) {
+        require(
+            IGnosisSafe(rootSafe).isModuleEnabled(address(SafeOperation.MODULE)),
+            "MultisigTask: the root safe has no 4337 module"
+        );
+        address[] memory owners = IGnosisSafe(rootSafe).getOwners();
+        for (uint256 i = 0; i < owners.length; i++) {
+            if (owners[i].code.length == 0) continue;
+            require(!isNestedSafe(owners[i]), "MultisigTask: lanes don't support nested-nested safes");
+            // Contract signatures don't call the guard, so a LivenessGuard would count its owners as inactive.
+            bytes32 guardSlot = 0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8;
+            require(vm.load(owners[i], guardSlot) == bytes32(0), "MultisigTask: a child safe has a guard");
+        }
+
+        _validAfter = uint48(toml.readUintOr(".validAfter", 0));
+        _validUntil = uint48(toml.readUint(".validUntil"));
+        // The upper limit catches mistakes, such as a time in milliseconds.
+        require(
+            _validUntil > block.timestamp && _validUntil <= block.timestamp + 365 days,
+            "MultisigTask: validUntil must be within the next year"
+        );
+        if (_validAfter > block.timestamp) vm.warp(_validAfter);
+
+        uint192 key = uint192(uint256(keccak256(bytes(toml.readString(".lane")))));
+        uint64 sequence = uint64(toml.readUintOr(".sequence", 0));
+        nonce_ = uint256(key) << 64 | sequence;
+        uint256 currentNonce = SafeOperation.ENTRY_POINT.getNonce(rootSafe, key);
+        require(currentNonce <= nonce_, "MultisigTask: the place in the lane was already used");
+        if (currentNonce < nonce_) {
+            // Simulate as if the previous tasks of the lane were executed.
+            bytes32 safeSlot = keccak256(abi.encode(rootSafe, SafeOperation.NONCE_SEQUENCE_SLOT));
+            bytes32 sequenceSlot = keccak256(abi.encode(key, safeSlot));
+            _addStateOverride(address(SafeOperation.ENTRY_POINT), sequenceSlot, bytes32(uint256(sequence)));
+        }
+        _allowedStorageAccesses.add(address(SafeOperation.ENTRY_POINT));
     }
 
     /// @notice Read storage code exceptions from a TOML config file.
@@ -871,10 +1011,8 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
                 MultisigTaskPrinter.printTitle(string.concat("Safe (Depth: ", vm.toString(level), ")"));
                 console.log("Safe Address:   ", MultisigTaskPrinter.getAddressLabel(payload.safes[i]));
                 console.log("Safe Hash:      ", vm.toString(safeHash));
-                address multicallAddress = _getMulticallAddress(payload.safes[i], payload.safes);
-                simulatedDataToSign = GnosisSafeHashes.getEncodedTransactionData(
-                    payload.safes[i], payload.calldatas[i], 0, payload.originalNonces[i], multicallAddress
-                );
+                simulatedDataToSign =
+                    _getDataToSign(payload.calldatas[i], payload.safes[i], 0, payload.originalNonces[i], payload.safes);
 
                 bool isLastTask = i == 0;
                 if (isLastTask) {
@@ -906,6 +1044,7 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
         console.log("Domain Hash:    ", vm.toString(domainSeparator));
         console.log("Message Hash:   ", vm.toString(messageHash));
         MultisigTaskPrinter.printEncodedTransactionData(dataToSign);
+        if (isLaneTask()) return; // op-txverify doesn't support lanes yet.
         address rootMulticallTarget = _getMulticallAddress(rootSafe, payload.safes);
         address childMulticallTarget =
             payload.safes.length > 1 ? _getMulticallAddress(payload.safes[0], payload.safes) : address(0);
@@ -951,6 +1090,8 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
                 if (sibling == simulatedChildSafe) {
                     // Use the already computed dataToSign for the simulated child
                     dataToSign_[idx] = simulatedDataToSign;
+                } else if (isLaneTask()) {
+                    dataToSign_[idx] = _getDataToSign(payload.calldatas[0], sibling, 0, 0, safes);
                 } else {
                     // Generate dataToSign for this sibling.
                     // Nonces were incremented exactly once during execution, so current - 1 gives pre-execution nonce.
@@ -981,7 +1122,25 @@ abstract contract MultisigTask is Test, Script, StateOverrideManager, TaskManage
 
         address simulationSender = IGnosisSafe(rootSafe).getOwners()[0];
         Simulation.StateOverride[] memory overrides;
-        if (payload.safes.length > 1) {
+        if (isLaneTask()) {
+            // The sender calls the EntryPoint as an owner that already approved the operation.
+            SafeData memory root = Utils.getSafeData(payload, payload.safes.length - 1);
+            bytes32 txHash = getHash(root.callData, rootSafe, 0, root.nonce, payload.safes);
+            address[] memory approver = Solarray.addresses(simulationSender);
+            bytes32 approvalSlot = AccountAccessParser.calculateApproveHashSlots(approver, txHash)[0];
+            _addStateOverride(rootSafe, approvalSlot, bytes32(uint256(1)));
+            targetAddress = address(SafeOperation.ENTRY_POINT);
+            finalExec = abi.encodeCall(
+                SafeOperation.ENTRY_POINT.handleOps,
+                (
+                    _buildLaneOperation(root, payload.safes, Signatures.genPrevalidatedSignature(simulationSender)),
+                    payable(rootSafe)
+                )
+            );
+            overrides = getStateOverrides(rootSafe, new address[](0));
+            // The link uses this gas limit. The one in the .env of a task can be too low for the EntryPoint.
+            vm.setEnv("TENDERLY_GAS", vm.toString(SafeOperation.TRANSACTION_GAS_LIMIT));
+        } else if (payload.safes.length > 1) {
             // Transaction involves multiple safes.
             targetAddress = MULTICALL3_ADDRESS;
             finalExec = _getNestedSimulationMulticall3Calldata(payload.safes, payload.calldatas);
