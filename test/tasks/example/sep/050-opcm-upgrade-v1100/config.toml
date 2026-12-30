@@ -1,0 +1,74 @@
+# OPCM.upgrade example task: Ink Sepolia and Soneium Minato (Sepolia L1) onto an op-contracts/v11 OPCM (U23),
+# setting a bridge hook on Ink Sepolia only.
+#
+# What this task does:
+#   - Calls OPCMv2.upgradeSuperchain once, then OPCMv2.upgrade(...) for each chain, using a v11 OPCM.
+#   - Both chains arrive from op-contracts/v10.0.0 (lastUsedOPCMVersion 10.0.0, sep/130) with SUPER_PERMISSIONED (5)
+#     and SUPER_CANNON_KONA (9) registered and 9 respected. The upgrade keeps both games and the respected type and
+#     leaves ZK_DISPUTE_GAME (10) off.
+#   - Ink Sepolia gets a bridge hook through `overrides.cfg.bridgeHook`. Soneium Minato has no `bridgeHook`, so its
+#     portal is kept without a hook.
+#
+# The OPCM below is the op-contracts/v11.0.0-rc.1 OPCM on Sepolia: version 11.0.3, empty dev-feature bitmap.
+# Update this example when the final v11 OPCM is deployed.
+#
+# The bridge hook is an unwired ComplianceModule from op-contracts/v11.0.0-rc.1, deployed and configured for this
+# example at Sepolia blocks 12439363 and 12439365 and bound to Ink Sepolia's OptimismPortal
+# (0x5c1d29C6c9C8b0800692acC95D700bcb4966A1d7). FORK_BLOCK_NUMBER must stay after 12439365.
+#
+# Both chains share SuperchainConfig 0xC2Be75506d5724086DEB7245bd260Cc9753911Be and the L1PAO root safe.
+
+l2chains = [
+    {name = "Ink Sepolia", chainId = 763373},
+    {name = "Soneium Testnet Minato", chainId = 1946}
+]
+
+templateName = "OPCMUpgradeV1100"
+
+[[opcmUpgrades]]
+chainId = 763373
+# The ComplianceModule above, bound to this chain's portal.
+bridgeHook = "0x8bF9845dD1D705dE016cd6D09c4b466473E4C447"
+# Placeholder: the chains' current SUPER_CANNON_KONA prestate, kona-client/v1.10.0 cannon64-kona-interop.
+# A real U23 task uses the cannon64-kona-interop prestate of the kona-client release that ships with U23.
+cannonKonaPrestate = "0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d"
+# Live validator output captured during simulation against the v11 OPCM. PORTAL-110: the portal has a bridge hook.
+expectedValidationErrors = "PORTAL-110"
+startingRespectedGameType = 9 # SUPER_CANNON_KONA, unchanged
+superCannonKonaEnabled = true
+superCannonKonaInitBond = 80000000000000000 # 0.08 ETH, the chain's current SUPER_CANNON_KONA bond
+# ZK_DISPUTE_GAME stays off; its omitted fields default to zero.
+zkEnabled = false
+
+[[opcmUpgrades]]
+chainId = 1946
+# No bridgeHook: the portal keeps its current hook (none).
+cannonKonaPrestate = "0x034589520fac03115a1d2f1dc8ae3632c15593d4b084a6bbb985966f20fed93d"
+expectedValidationErrors = ""
+startingRespectedGameType = 9 # SUPER_CANNON_KONA, unchanged
+superCannonKonaEnabled = true
+superCannonKonaInitBond = 80000000000000000
+zkEnabled = false
+
+[addresses]
+# op-contracts/v11.0.0-rc.1 OPCM (see header). `OPCM.version()` returns "11.0.3"; `OPCM.opcmStandardValidator()`
+# returns 0x5310692c26a84962dF54dF66380707619C086D55 (OPContractsManagerStandardValidator 6.2.0).
+OPCM = "0xADaaE164A3606235D5B2cc651E7c9ECAD15bD806"
+
+# Soneium Minato's SystemConfig packs superchainConfig with a non-zero minBaseFee (14000000) in slot 0x6c,
+# which the code-presence check would misread as an address. upgrade() reinitializes SystemConfig, so the
+# slot is rewritten. Same exception as 048 makes for Unichain Sepolia.
+[storageCodeExceptions]
+"0x4Ca9608Fef202216bc21D543798ec854539bAAd3" = ["0x000000000000000000000000000000000000000000000000000000000000006c"]
+
+# Safe nonces at FORK_BLOCK_NUMBER. Slot 5 is the Gnosis Safe `nonce` slot.
+[stateOverrides]
+0x1Eb2fFc903729a0F03966B917003800b145F56E2 = [ # L1PAO
+    {key = "0x0000000000000000000000000000000000000000000000000000000000000005", value = 64}
+]
+0xDEe57160aAfCF04c34C887B5962D0a69676d3C8B = [ # FoundationUpgradeSafe
+    {key = "0x0000000000000000000000000000000000000000000000000000000000000005", value = 88}
+]
+0xf64bc17485f0B4Ea5F06A96514182FC4cB561977 = [ # SecurityCouncil
+    {key = "0x0000000000000000000000000000000000000000000000000000000000000005", value = 78}
+]
