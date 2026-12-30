@@ -110,6 +110,8 @@ But **do not** pass the decimal value as a string—this will cause undefined be
 ]
 ```
 
+The `lane` key is optional. Tasks with a `lane` don't use the nonces of the safes, so they can be signed at the same time and executed in any order. See [LANES.md](docs/LANES.md).
+
 
 5. Simulate the task:
 

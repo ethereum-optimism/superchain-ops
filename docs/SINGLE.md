@@ -1,5 +1,7 @@
 # Single Execution
 
+If the task's `config.toml` has a `lane`, please also read [LANES.md](./LANES.md).
+
 - [Environment Setup](#environment-setup)
 - [Approving the transaction](#approving-the-transaction)
    - [1. Update repo and move to the appropriate folder for this rehearsal task](#1-update-repo-and-move-to-the-appropriate-folder-for-this-rehearsal-task)

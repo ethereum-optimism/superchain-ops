@@ -24,6 +24,7 @@ This ensures signers can independently verify they are approving the intended op
 | [NEW_TEMPLATE_GUIDE.md](NEW_TEMPLATE_GUIDE.md) | How to create a new template for tasks |
 | [SINGLE.md](SINGLE.md) | Single safe execution workflow |
 | [NESTED.md](NESTED.md) | Nested safe execution workflow |
+| [LANES.md](LANES.md) | Lane tasks, which can be signed and executed in any order |
 | [SINGLE-VALIDATION.md](SINGLE-VALIDATION.md) | Validation patterns for single safe operations |
 | [NESTED-VALIDATION.md](NESTED-VALIDATION.md) | Validation patterns for nested safe operations |
 | [simulate-l2-deposit-transactions.md](simulate-l2-deposit-transactions.md) | Simulating L2 deposit transactions with integration tests |
